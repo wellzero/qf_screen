@@ -1,10 +1,11 @@
 """The built-in preset library itself: structure, compilation, hygiene.
 
-Every ``qf_screen/presets/*.yaml`` must load through the real loader,
-validate against the schema, compile every filter as a boolean DSL
-expression and every rank leg as a numeric one, carry the required
-hygiene block, and be documented -- hermetically, no store needed.  The
-catalog is pinned so a stray file cannot ship silently.
+Every preset under ``qf_screen/presets/<family>/`` must load through the
+real loader, validate against the schema, compile every filter as a
+boolean DSL expression and every rank leg as a numeric one, carry the
+required hygiene block, and be documented -- hermetically, no store
+needed.  The catalog is pinned so a stray file cannot ship silently, and
+so is the layout: similar screens share a family folder.
 """
 from __future__ import annotations
 
@@ -13,55 +14,88 @@ import yaml
 
 from qf_screen.engine import ScreenSpec
 from qf_screen.presets import (
-    REQUIRED_HYGIENE, built_in_presets, load_preset, preset_path,
+    PRESET_DIR, REQUIRED_HYGIENE, built_in_presets, load_preset, preset_path,
 )
 
-#: the shipped catalog: 5 originals + 45 new (PLAN_presets.md) + 4
-#: undervalued+tailwind presets (2026-11-27)
-CATALOG = {
-    # originals
-    "low_vol_defensive", "momentum_trend", "quality_growth",
-    "smart_money_ashare", "value_dividend",
-    # value & income
-    "deep_value_pb", "fcf_cash_cow", "magic_formula", "high_dividend_yield",
-    "dividend_growth_quality", "low_ps_sales_value", "low_pcf_cash_value",
-    # quality & financial strength
-    "high_roe_compounders", "net_cash_fortress", "high_margin_moat",
-    "cash_earnings_quality", "quality_at_reasonable_price",
-    "financial_blue_chips",
-    # growth & GARP
-    "garp_peg", "hyper_growth_revenue", "earnings_acceleration",
-    "growth_momentum", "value_turnaround_growth",
-    # technical / momentum / breakout
-    "breakout_52w_high", "long_term_momentum_12m", "short_term_momentum_3m",
-    "steady_uptrend_low_vol", "volume_expansion_trend",
-    "low_turnover_neglected", "volatility_compression",
-    # mean reversion & pullback
-    "uptrend_pullback", "short_term_reversal_quality", "deep_oversold_value",
-    "quiet_pullback_low_vol",
-    # size & board-specific
-    "small_cap_value", "small_cap_quality_momentum", "mid_cap_core_growth",
-    "large_cap_blue_chip", "chinext_growth_leaders", "star_tech_leaders",
-    "bj_emerging_leaders",
-    # alt / smart money & governance
-    "chip_concentration", "analyst_consensus_buy", "margin_momentum_ashare",
-    "clean_governance_insider", "institutional_block_value",
-    # industry-neutral & multi-factor
-    "industry_neutral_value", "industry_neutral_momentum",
-    "all_weather_multifactor", "value_momentum_combo",
+#: the shipped catalog by family folder -- each preset is the file
+#: ``presets/<family>/<name>.yaml``: 5 originals + 45 new (PLAN_presets.md)
+#: + 4 undervalued+tailwind presets (2026-11-27)
+FAMILIES = {
+    "value_income": {
+        # originals
+        "value_dividend",
+        "deep_value_pb", "fcf_cash_cow", "magic_formula", "high_dividend_yield",
+        "dividend_growth_quality", "low_ps_sales_value", "low_pcf_cash_value",
+        # the levered names the screens above keep out, at the same
+        # cheap-and-paying bars
+        "financial_blue_chips",
+    },
+    "quality_strength": {
+        # originals
+        "quality_growth",
+        "high_roe_compounders", "net_cash_fortress", "high_margin_moat",
+        "cash_earnings_quality", "quality_at_reasonable_price",
+    },
+    "growth_garp": {
+        "garp_peg", "hyper_growth_revenue", "earnings_acceleration",
+        "growth_momentum", "value_turnaround_growth",
+    },
+    "technical_momentum": {
+        # originals
+        "momentum_trend", "low_vol_defensive",
+        "breakout_52w_high", "long_term_momentum_12m", "short_term_momentum_3m",
+        "steady_uptrend_low_vol", "volume_expansion_trend",
+        "low_turnover_neglected", "volatility_compression",
+    },
+    "mean_reversion": {
+        "uptrend_pullback", "short_term_reversal_quality", "deep_oversold_value",
+        "quiet_pullback_low_vol",
+    },
+    "size_board": {
+        "small_cap_value", "small_cap_quality_momentum", "mid_cap_core_growth",
+        "large_cap_blue_chip", "chinext_growth_leaders", "star_tech_leaders",
+        "bj_emerging_leaders",
+    },
+    "alt_smart_money": {
+        # originals
+        "smart_money_ashare",
+        "chip_concentration", "analyst_consensus_buy", "margin_momentum_ashare",
+        "clean_governance_insider", "institutional_block_value",
+    },
+    "multifactor": {
+        "industry_neutral_value", "industry_neutral_momentum",
+        "all_weather_multifactor", "value_momentum_combo",
+    },
     # undervalued + tailwind (value with a catalyst, added 2026-11-27)
-    "undervalued_tailwind", "davis_double_play", "left_side_accumulation",
-    "capital_inflection_value",
+    "undervalue_tailwind": {
+        "undervalued_tailwind", "davis_double_play", "left_side_accumulation",
+        "capital_inflection_value",
+    },
 }
+CATALOG = {name for names in FAMILIES.values() for name in names}
 
 
 def test_the_catalog_is_exactly_the_54_named_presets():
     assert set(built_in_presets()) == CATALOG
     assert len(CATALOG) == 54
-    # the undervalued+tailwind family ships one directory deep
-    for name in ("undervalued_tailwind", "davis_double_play",
-                 "left_side_accumulation", "capital_inflection_value"):
-        assert preset_path(name).parent.name == "undervalue_tailwind"
+
+
+def test_similar_screens_share_a_family_folder():
+    """The layout: every built-in sits one directory deep in the family the
+    catalog names -- ``value_income/value_dividend.yaml``, not a loose
+    ``value_dividend.yaml`` next to ``__init__.py``.  The folder only groups
+    similar screens (a preset is named by its file stem and ``preset_path``
+    resolves the name), so this pin is what keeps the 54 from drifting back
+    into one flat pile."""
+    for family, names in FAMILIES.items():
+        assert names, family
+        folder = PRESET_DIR / family
+        assert folder.is_dir(), family
+        for name in names:
+            assert preset_path(name) == folder / f"{name}.yaml", name
+    # ... and nothing ships loose at the top level
+    assert not [path.name for path in PRESET_DIR.glob("*.yaml")], \
+        "a preset outside a family folder"
 
 
 @pytest.mark.parametrize("name", sorted(CATALOG))

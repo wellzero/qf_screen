@@ -1,8 +1,10 @@
 """Preset loader & registry: the built-in screens plus the user's own.
 
-A preset is a YAML file in this directory, or one directory deep in a
-family folder (``undervalue_tailwind/`` — named by its file stem either
-way), or an absolute path::
+A preset is a YAML file one directory deep, in a family folder of this
+directory (``value_income/value_dividend.yaml``: similar screens share a
+folder — the nine strategy families, plus a per-source folder such as a
+distilled doctrine), or directly in this directory, or an absolute path;
+it is named by its file stem either way::
 
     name: value_dividend
     description: cheap, profitable, paying
@@ -118,10 +120,10 @@ def user_preset_files() -> Dict[str, Path]:
 
 def _built_in_files() -> Dict[str, Path]:
     """``{preset name: file}`` of the shipped presets: every ``*.yaml``
-    directly in :data:`PRESET_DIR` plus one directory deep (family
-    folders, e.g. ``undervalue_tailwind/``); a preset is named by its
-    file stem either way, and a top-level file wins a stem collision
-    with a folder member."""
+    directly in :data:`PRESET_DIR` plus one directory deep (the family
+    folders — every built-in lives in one, e.g. ``value_income/``); a
+    preset is named by its file stem either way, and a top-level file
+    wins a stem collision with a folder member."""
     found: Dict[str, Path] = {}
     for pattern in ("*.yaml", "*/*.yaml"):
         for path in sorted(PRESET_DIR.glob(pattern)):

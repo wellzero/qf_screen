@@ -386,7 +386,8 @@ def test_user_presets_extend_and_override_the_built_ins(store_dir, tmp_path, cap
     assert set(list_presets()) == set(built_in_presets()) | {"my_screen"}
     assert preset_path("my_screen") == mine
     assert preset_path("value_dividend") == override            # the user file wins
-    assert preset_path("momentum_trend") == PRESET_DIR / "momentum_trend.yaml"
+    assert preset_path("momentum_trend") == \
+        PRESET_DIR / "technical_momentum" / "momentum_trend.yaml"   # its family folder
     assert preset_path(str(mine)) == mine                       # a path is still a path
     assert preset_origin("momentum_trend")["kind"] == "built-in"
     assert preset_origin("my_screen") == {"kind": "user", "path": mine}
@@ -534,7 +535,8 @@ def test_init_preset_scaffolds_a_documented_screen(store_dir, capsys):
     # --from copies another preset's screen under the new name
     assert main(["init-preset", "fast_trend", "--from", "momentum_trend"]) == 0
     copy = ScreenSpec.from_yaml(str(directory / "fast_trend.yaml"))
-    original = ScreenSpec.from_yaml(str(PRESET_DIR / "momentum_trend.yaml"))
+    original = ScreenSpec.from_yaml(str(PRESET_DIR / "technical_momentum"
+                                            / "momentum_trend.yaml"))
     assert copy.name == "fast_trend" and copy.source == str(directory / "fast_trend.yaml")
     assert [f["expr"] for f in copy.filters] == [f["expr"] for f in original.filters]
     own = lambda spec: [f for f in spec.filters if not f.get("auto")]   # noqa: E731

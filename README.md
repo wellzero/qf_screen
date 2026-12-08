@@ -391,13 +391,16 @@ conservatively.
 ## Presets
 
 54 built-ins across 9 strategy families (added 2026-11-27, calibrated on the
-real store — see `doc/plan/PLAN_presets.md`).  **Statement features**
-(`roe`, `ocf_ttm`, margins, growth …) cover only the ~765 names with lxg
-statement pages: presets marked *stmt* screen that subset by design; *na_pass*
-marks legs that decline to judge names without the data instead of failing
-them.
+real store — see `doc/plan/PLAN_presets.md`).  Each family is a folder under
+`qf_screen/presets/` (`presets/value_income/value_dividend.yaml`, …), so
+similar screens sit together; a preset is still named by its file stem alone
+(`qf-screen run value_dividend`) and every command finds it wherever it sits.
+**Statement features** (`roe`, `ocf_ttm`, margins, growth …) cover only the
+~765 names with lxg statement pages: presets marked *stmt* screen that subset
+by design; *na_pass* marks legs that decline to judge names without the data
+instead of failing them.
 
-**Value & income**
+**Value & income** — `value_income/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -409,8 +412,9 @@ them.
 | `dividend_growth_quality` | payers compounding | yield≥2.5%, `roe_best`>12%; growth/debt legs na_pass |
 | `low_ps_sales_value` | cheap sales, profitable | P/S<1.5, P/E<25, `roe_best`>5%, ≥90% of 200d MA |
 | `low_pcf_cash_value` | cheap operating cash | P/CF<15, `roe_best`>10%, non-financial, ≥70% of 52w high |
+| `financial_blue_chips` | cheap, paying banks/brokers/insurers — the levered names the non-financial value screens keep out | `financial`>0.5, P/E<10, P/B<1.5, yield≥3% |
 
-**Quality & financial strength**
+**Quality & financial strength** — `quality_strength/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -420,9 +424,8 @@ them.
 | `high_margin_moat` | *stmt* pricing power | GM≥40%, OM≥15%, ROE>12%, OCF>0 |
 | `cash_earnings_quality` | *stmt* low-accrual earners | OCF≥profit, FCF>0, ROE>10% |
 | `quality_at_reasonable_price` | full-market QARP | `roe_best`>14%, P/E<22, P/B<4, ≥95% of 200d MA |
-| `financial_blue_chips` | banks/brokers/insurers | `financial`>0.5, P/E<10, P/B<1.5, yield≥3% |
 
-**Growth & GARP**
+**Growth & GARP** — `growth_garp/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -432,11 +435,12 @@ them.
 | `growth_momentum` | CANSLIM growth + price | growth>15% (na_pass), >60d MA, ≥75% of 52w high |
 | `value_turnaround_growth` | cheap growth turning | P/E<20, 0<PEG<1.0, 3-1 momentum>0 |
 
-**Technical, momentum & breakout**
+**Technical, momentum & breakout** — `technical_momentum/`
 
 | name | thesis | legs |
 |---|---|---|
 | `momentum_trend` | the classic price/volume stack | >200d MA, 6-1 momentum, near 52w high, low vol, not lottery |
+| `low_vol_defensive` | the low-volatility anomaly | bottom-third 60d vol, not lottery, ≥50% of 52w high, debt<70% (na_pass); ranked 1/vol |
 | `breakout_52w_high` | George–Hwang | ≥90% of 52w high, above 20/60/200d MAs, not lottery |
 | `long_term_momentum_12m` | 12-1 momentum | mom_252s21>15%, >200d MA, low vol, not lottery |
 | `short_term_momentum_3m` | fast 3-1 momentum | mom_63s21>5%, >20/60d MAs, turnover≤15% |
@@ -445,7 +449,7 @@ them.
 | `low_turnover_neglected` | neglected-name effect | bottom-35% turnover, P/E<25, `roe_best`>8%; Amihud rank tilt |
 | `volatility_compression` | quiet before the move | vol_20d<0.75×vol_120d, >60/200d MAs, ≥60% of 52w high |
 
-**Mean reversion & pullback**
+**Mean reversion & pullback** — `mean_reversion/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -454,7 +458,7 @@ them.
 | `deep_oversold_value` | contrarian value | ret_126d<−10%, P/E<15, P/B<1.8, yield≥2% |
 | `quiet_pullback_low_vol` | calm dip | bottom-35% vol, >200d MA, <20d MA |
 
-**Size & board-specific**
+**Size & board-specific** — `size_board/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -466,7 +470,7 @@ them.
 | `star_tech_leaders` | STAR hard-tech | `roe_best`>8%, P/E<80, GM>30% (na_pass), >60d MA |
 | `bj_emerging_leaders` | Beijing board | `roe_best`>8%, P/E<40 — **data-limited**: the default lxg+ak merge prices ~1 BJ name, so membership is 0–1 until BJ daily data lands |
 
-**A-share alt / smart money & governance**
+**A-share alt / smart money & governance** — `alt_smart_money/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -477,7 +481,7 @@ them.
 | `clean_governance_insider` | clean names | pledge<10%, insiders not net selling (na_pass), `roe_best`>10%, P/E<30 |
 | `institutional_block_value` | block-deal footprint | block discount within ±10%, `roe_best`>10%, P/E<30 |
 
-**Industry-neutral & multi-factor**
+**Industry-neutral & multi-factor** — `multifactor/`
 
 | name | thesis | legs |
 |---|---|---|
@@ -486,8 +490,8 @@ them.
 | `all_weather_multifactor` | 4-pillar blend | value+quality+momentum+low-vol ranked equally, cap 4 |
 | `value_momentum_combo` | Asness barbell | P/E<20, P/B<3, 6-1 momentum>0, >200d MA, cap 5 |
 
-**Undervalued + tailwind** (value with a catalyst — the "margin of safety
-that something is starting to happen to" family)
+**Undervalued + tailwind** — `undervalue_tailwind/` (value with a catalyst —
+the "margin of safety that something is starting to happen to" family)
 
 | name | thesis | legs |
 |---|---|---|
@@ -669,9 +673,12 @@ qf_screen/
 │                    factor CSV bridge, table cache (flat codec, inventory), safe parallel map
 ├── rules/           feature panel (+ store-keyed feature cache), DSL, hygiene/technical/
 │                    fundamental/alt features
-├── presets/         54 built-in YAML screens (9 strategy families; family
-│                    folders one directory deep, e.g. undervalue_tailwind/,
-│                    count too) + the registry (built-in and user presets,
+├── presets/         54 built-in YAML screens, one family folder each
+│                    (value_income/, quality_strength/, growth_garp/,
+│                    technical_momentum/, mean_reversion/, size_board/,
+│                    alt_smart_money/, multifactor/, undervalue_tailwind/:
+│                    9 strategy families, similar screens together) + the
+│                    registry (built-in and user presets,
 │                    `$QF_SCREEN_PRESETS_DIR`) + the init-preset scaffold
 ├── ui/              what qf_screen shows (reached through the command line):
 │   ├── render.py        the units: one feature value in its human unit; text / Markdown tables

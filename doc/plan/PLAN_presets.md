@@ -267,3 +267,41 @@ usual): `built_in_presets` / `preset_path` / `preset_origin` /
 shared `_built_in_files()` (a top-level stem wins a collision), the
 package-data glob ships `*/*.yaml`, and the library test pins the
 folder layout.
+
+### Reorganization (2026-12-08): every preset in a family folder
+
+The families above became folders under `presets/`: all 54 built-ins now
+sit one directory deep, similar screens together.  Nothing else changed —
+a preset is still named by its file stem, so `qf-screen run NAME` and
+every `--presets` list read exactly as before, and the loader
+(`_built_in_files()`, `*/*.yaml`) needed no change.
+
+| folder | presets |
+|---|---|
+| `value_income/` | `value_dividend`, `deep_value_pb`, `fcf_cash_cow`, `magic_formula`, `high_dividend_yield`, `dividend_growth_quality`, `low_ps_sales_value`, `low_pcf_cash_value`, `financial_blue_chips` |
+| `quality_strength/` | `quality_growth`, `high_roe_compounders`, `net_cash_fortress`, `high_margin_moat`, `cash_earnings_quality`, `quality_at_reasonable_price` |
+| `growth_garp/` | `garp_peg`, `hyper_growth_revenue`, `earnings_acceleration`, `growth_momentum`, `value_turnaround_growth` |
+| `technical_momentum/` | `momentum_trend`, `low_vol_defensive`, `breakout_52w_high`, `long_term_momentum_12m`, `short_term_momentum_3m`, `steady_uptrend_low_vol`, `volume_expansion_trend`, `low_turnover_neglected`, `volatility_compression` |
+| `mean_reversion/` | `uptrend_pullback`, `short_term_reversal_quality`, `deep_oversold_value`, `quiet_pullback_low_vol` |
+| `size_board/` | `small_cap_value`, `small_cap_quality_momentum`, `mid_cap_core_growth`, `large_cap_blue_chip`, `chinext_growth_leaders`, `star_tech_leaders`, `bj_emerging_leaders` |
+| `alt_smart_money/` | `smart_money_ashare`, `chip_concentration`, `analyst_consensus_buy`, `margin_momentum_ashare`, `clean_governance_insider`, `institutional_block_value` |
+| `multifactor/` | `industry_neutral_value`, `industry_neutral_momentum`, `all_weather_multifactor`, `value_momentum_combo` |
+| `undervalue_tailwind/` | the four above, unmoved |
+
+The 5 originals follow the README's family tables (`value_dividend`,
+`quality_growth`, `momentum_trend`, `smart_money_ashare`, and
+`low_vol_defensive`).  Two placements differ from the catalog at the top
+of this file, both read off the presets' own legs (a filter/rank
+feature-overlap check agreed): `financial_blue_chips` — P/E<10, P/B<1.5,
+yield≥3%, "the financials a value screen must exclude" — moves from
+family 2 to `value_income/`, and `low_vol_defensive`, an original the
+catalog never placed, sits in `technical_momentum/` with the other
+volatility-defined screens.
+
+A second kind of subfolder exists and is deliberately not regrouped: a
+SOURCE family, e.g. `bianchen/` (when present), is what qf_agent's
+distill lanes write to `presets/<family_dir>/` — one blogger's doctrine,
+its screens spanning several strategies — and the lane only writes into
+a folder that already exists under that name.  `test_presets_library.py`
+pins the strategy-family layout (family → names, each at
+`presets/<family>/<name>.yaml`).
