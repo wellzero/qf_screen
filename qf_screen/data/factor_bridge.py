@@ -13,6 +13,13 @@ fingerprinted disk cache the alt features use:
 
 * in the DSL: ``rank(factor("Alpha101", "alpha001"))`` or
   ``factor_Alpha101__alpha001 > 0.1``;
+* POOL SOURCE first: when the consolidated family csv exists under
+  ``$QF_SCREEN_POOL_FACTORS`` (default: the ``qf_factor_pool/screen``
+  sibling of this checkout) as ``screen/<family_dir>/<Family>.csv`` --
+  one long ``symbol,date,<cols>`` file per family, the layout
+  ``qf_agent``'s distill lanes write -- the bridge reads THAT (one
+  source of truth the lane rewrites atomically) and never touches the
+  per-symbol trees for the family;
 * search order per symbol: the ``QF_SCREEN_FACTOR_PROVIDERS`` directories
   first (default ``lxg,ak`` -- the screener is an lxg + akshare product
   and reads no other provider tree unless you opt in), the legacy bare
@@ -58,6 +65,62 @@ def providers() -> Tuple[str, ...]:
     if not raw:
         return DEFAULT_PROVIDERS
     return tuple(p.strip() for p in raw.split(",") if p.strip()) or DEFAULT_PROVIDERS
+
+
+# ------------------------------------------------------------- pool source
+#: env var naming the consolidated pool root (the ``.../screen`` dir
+#: holding one ``<family_dir>/<Family>.csv`` long file per family --
+#: what qf_agent's distill lanes write and what its screen_research
+#: lane pins to the machine's pool root).  Unset -> the
+#: ``qf_factor_pool/screen`` sibling of this checkout, when present.
+_POOL_ENV = "QF_SCREEN_POOL_FACTORS"
+
+
+def pool_screen_root() -> Optional[Path]:
+    """The consolidated-family pool root, or None when absent."""
+    raw = (os.environ.get(_POOL_ENV) or "").strip()
+    if raw:
+        p = Path(raw)
+        return p if p.is_dir() else None
+    sibling = Path(__file__).resolve().parents[3] / "qf_factor_pool" / "screen"
+    return sibling if sibling.is_dir() else None
+
+
+def pool_family_file(family: str) -> Optional[Path]:
+    """``<pool>/screen/<family_dir>/<Family>.csv`` for this family.
+
+    The family DIR may be named anything (the distill registry uses the
+    lowercase ``family_dir``), the FILE is exactly ``<Family>.csv`` —
+    first hit in sorted dir order, deterministic."""
+    root = pool_screen_root()
+    if root is None:
+        return None
+    try:
+        entries = sorted(p for p in root.iterdir() if p.is_dir())
+    except OSError:
+        return None
+    for d in entries:
+        cand = d / f"{family}.csv"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _load_pool_long(path: Path, column: str,
+                    symbols) -> List[Tuple[str, Optional[pd.Series]]]:
+    """The consolidated long csv -> ``[(symbol, Series)]`` pairs, the
+    same shape :func:`_load_factor_column` returns per-symbol file (the
+    pool build below feeds them through the identical assembly)."""
+    df = pd.read_csv(path, usecols=["symbol", "date", column])
+    df = df[df["symbol"].isin(set(symbols))]
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.dropna(subset=["date"]).drop_duplicates(
+        ["symbol", "date"], keep="last")
+    out: List[Tuple[str, Optional[pd.Series]]] = []
+    for sym, grp in df.groupby("symbol", sort=False):
+        s = (grp.set_index("date")[column].astype(float).sort_index())
+        out.append((sym, s if len(s) else None))
+    return out
 
 
 def _find_factor_file(root: Path, dirs: Tuple[str, ...], family: str,
@@ -134,40 +197,56 @@ def factor_feature_table(panel, family: str, column: str) -> pd.DataFrame:
     root = store.lxg.root                      # == equity root for all providers
     wanted = providers()
     dirs = store.universe.dirs
-    paths: List[Optional[Path]] = [
-        _find_factor_file(root, dirs.get(s, ()), family, wanted) for s in symbols]
-    items = [(s, p, column) for s, p in zip(symbols, paths) if p is not None]
-    files = [p for p in paths if p is not None]
-    hint = _family_elsewhere(root, dirs, family, wanted)
-    if not files:
-        logger.warning(
-            "factor bridge: no symbol carries %s.csv under the providers %s -- "
-            "feature factor_%s__%s is all-NaN%s", family, ",".join(wanted), family,
-            column, hint)
-    elif len(files) < _THIN_COVERAGE * len(symbols):
-        logger.warning(
-            "factor bridge: %s.csv serves only %d of %d symbols under the "
-            "providers %s -- feature factor_%s__%s is NaN for everyone else%s",
-            family, len(files), len(symbols), ",".join(wanted), family, column, hint)
+    # the consolidated pool file, when this family has one, is the ONLY
+    # source read -- one source of truth the distill lanes rewrite
+    pool_file = pool_family_file(family)
+    if pool_file is not None:
+        items, files, hint = [], [pool_file], ""
+        logger.info("factor bridge: %s.%s -> pool source %s", family,
+                    column, pool_file)
+    else:
+        paths: List[Optional[Path]] = [
+            _find_factor_file(root, dirs.get(s, ()), family, wanted)
+            for s in symbols]
+        items = [(s, p, column) for s, p in zip(symbols, paths)
+                 if p is not None]
+        files = [p for p in paths if p is not None]
+        hint = _family_elsewhere(root, dirs, family, wanted)
+        if not files:
+            logger.warning(
+                "factor bridge: no symbol carries %s.csv under the providers "
+                "%s and no pool source -- feature factor_%s__%s is all-NaN%s",
+                family, ",".join(wanted), family, column, hint)
+        elif len(files) < _THIN_COVERAGE * len(symbols):
+            logger.warning(
+                "factor bridge: %s.csv serves only %d of %d symbols under the "
+                "providers %s -- feature factor_%s__%s is NaN for everyone "
+                "else%s", family, len(files), len(symbols),
+                ",".join(wanted), family, column, hint)
     fp = fingerprint(files, extra=f"{column}:{len(calendar)}:{calendar[0].date()}:"
                                   f"{calendar[-1].date()}:{','.join(wanted)}:"
+                                  f"{'pool' if pool_file is not None else 'tree'}:"
                                   + hashlib.sha1("|".join(symbols).encode())
                                   .hexdigest()[:10])
 
     def build() -> pd.DataFrame:
         values = np.full((len(calendar), len(symbols)), np.nan)
         where = {s: i for i, s in enumerate(symbols)}
-        with ThreadPoolExecutor(max_workers=16) as pool:
-            for symbol, series in pool.map(_load_factor_column, items):
-                if series is None or symbol not in where:
-                    continue
-                series = series[series.index <= calendar[-1]]
-                if series.empty:
-                    continue
-                values[:, where[symbol]] = series.reindex(
-                    calendar, method="ffill").to_numpy(dtype=float)
+        if pool_file is not None:
+            loaded = _load_pool_long(pool_file, column, symbols)
+        else:
+            with ThreadPoolExecutor(max_workers=16) as ex:
+                loaded = list(ex.map(_load_factor_column, items))
+        for symbol, series in loaded:
+            if series is None or symbol not in where:
+                continue
+            series = series[series.index <= calendar[-1]]
+            if series.empty:
+                continue
+            values[:, where[symbol]] = series.reindex(
+                calendar, method="ffill").to_numpy(dtype=float)
         covered = int(np.isfinite(values).any(axis=0).sum())
-        if items:
+        if items or pool_file is not None:
             logger.info("factor bridge: %s.%s -> %d/%d symbols", family, column,
                         covered, len(symbols))
         return pd.DataFrame(values, index=calendar, columns=symbols)

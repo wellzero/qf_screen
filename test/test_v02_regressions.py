@@ -23,6 +23,7 @@ import pytest
 import conftest as cf
 from qf_screen.cli import _fmt_value, main
 from qf_screen.data import CNDataStore
+from qf_screen.data.factor_bridge import pool_screen_root
 from qf_screen.engine import ScreenEngine, ScreenSpec, UniverseSpec
 from qf_screen.rules import (
     DslError, ExprFilter, ExprRanker, FeaturePanel, compile_expr, expr_names,
@@ -261,6 +262,56 @@ def _factor_tree(tmp_path):
             frame.to_csv(root / f"cn/equity/{symbol}/{provider}/Test_factor.csv",
                          index=False)
     return root
+
+
+def test_factor_bridge_pool_source(tmp_path, monkeypatch):
+    # the consolidated pool file (one long symbol,date,<cols> csv under
+    # $QF_SCREEN_POOL_FACTORS/screen/<family_dir>/<Family>.csv) is the
+    # SINGLE source: it wins over present per-symbol trees, and without
+    # it the bridge falls back to the per-symbol search as before
+    root = _factor_tree(tmp_path)      # carries per-symbol lxg/xq files
+    pool = tmp_path / "pool" / "screen" / "test_family"
+    pool.mkdir(parents=True)
+    dates = pd.date_range(end=cf.END - pd.Timedelta(days=400), periods=3,
+                          freq="365D")
+    long_df = pd.DataFrame({
+        "symbol": ["SH600001"] * 3 + ["SZ000002"] * 3,
+        "date": [str(d.date()) for d in dates] * 2,
+        "roe": (0.05, 0.07, 0.11, 0.40, 0.38, 0.33)})
+    long_df.to_csv(pool / "Test_factor.csv", index=False)
+    monkeypatch.setenv("QF_SCREEN_POOL_FACTORS",
+                       str(tmp_path / "pool" / "screen"))
+
+    store = CNDataStore(root, warmup_rows=cf.SESSIONS, use_cache=False)
+    panel = FeaturePanel(store)
+    table = panel.table("factor_Test_factor__roe")
+    pos = len(panel.calendar) - 1
+    # POOL values (0.11 / 0.33), not the per-symbol tree's 0.20 / 0.26
+    assert table["SH600001"].iloc[pos] == pytest.approx(0.11)
+    assert table["SZ000002"].iloc[pos] == pytest.approx(0.33)
+    assert np.isnan(table["SH600003"].iloc[pos])   # absent in the pool too
+
+    # no pool source (env unset, no sibling): the per-symbol tree serves
+    monkeypatch.delenv("QF_SCREEN_POOL_FACTORS")
+    monkeypatch.setattr("qf_screen.data.factor_bridge.pool_screen_root",
+                        lambda: None)
+    panel2 = FeaturePanel(CNDataStore(root, warmup_rows=cf.SESSIONS,
+                                      use_cache=False))
+    table2 = panel2.table("factor_Test_factor__roe")
+    assert table2["SH600001"].iloc[pos] == pytest.approx(0.20)
+
+    # a family_dir of any name resolves by FILE name
+    other = tmp_path / "pool2" / "screen" / "AnyCase"
+    other.mkdir(parents=True)
+    long_df.to_csv(other / "Test_factor.csv", index=False)
+    monkeypatch.setenv("QF_SCREEN_POOL_FACTORS",
+                       str(tmp_path / "pool2" / "screen"))
+    monkeypatch.setattr("qf_screen.data.factor_bridge.pool_screen_root",
+                        pool_screen_root)  # restore the env-respecting fn
+    panel3 = FeaturePanel(CNDataStore(root, warmup_rows=cf.SESSIONS,
+                                      use_cache=False))
+    assert panel3.table("factor_Test_factor__roe")["SH600001"].iloc[pos] \
+        == pytest.approx(0.11)
 
 
 def test_factor_bridge_dynamic_feature_and_dsl(tmp_path):
