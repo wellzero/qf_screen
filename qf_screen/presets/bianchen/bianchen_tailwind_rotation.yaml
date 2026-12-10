@@ -1,0 +1,29 @@
+name: bianchen_tailwind_rotation
+description: >
+  边城浪子1986's rotation engine (undervalued-plus-tailwind, 15 corpus
+  days; relative-value capital rotation, 16 days): cheap names ENTERING
+  the money's path. One leg per factor KIND: attnRise carries crowdFade
+  (the attention-flow family), distExh reads washout absorption. ROE
+  floor keeps the wind behind real businesses.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,  expr: "amount_ma20 >= 1e8"}
+  - {name: quality, expr: "roe_best > 0.05", na_pass: true}
+  - {name: covered, expr: "factor_Bianchen__tailwValC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__tailwValC1)", weight: 1.5}
+  - {expr: "pct_rank(factor_Bianchen__laggardC1)",  weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__attnRiseC1)", weight: 1.0}
+    # kind-rep of crowdFadeC1
+  - {expr: "pct_rank(factor_Bianchen__heavyFlowC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__distExhC1)",  weight: 0.75}
+
+top_n: 25
+max_per_industry: 4

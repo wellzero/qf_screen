@@ -1,0 +1,35 @@
+name: bianchen_four_winners
+description: >
+  边城浪子1986 "四种赢家形态" reduced to its measurable archetype:
+  quality-growth with relative strength. The md lead
+  (md-md-four-winner-archetypes) sketched Add(Rank($rev_growth),
+  Rank($roic), Rank(Mean($ret_rel,60))) - Rank($lev), long the top
+  quintile, quarterly. Store vocabulary forces two adaptations, both
+  stated: (1) growth is expressed as the earnings-growth proxy
+  pe_static/pe_ttm — TTM earnings above last year's static earnings,
+  i.e. pe_ttm below pe_static (no rev_growth/profit_growth coverage);
+  the filter demands TTM earnings at least 5% above static. (2) The
+  leverage leg is DROPPED, not proxied: debt_assets and every balance-
+  sheet field have zero coverage, and a bad proxy would fake the
+  intent. roic -> roe_best, 60d relative return -> ret_63d, as the
+  lead itself flagged ("needs-adaptation").
+  [source: xueqiu-bianchen / md-md-four-winner-archetypes]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,    expr: "amount_ma20 >= 1e8"}
+  - {name: quality,   expr: "roe_best > 0.08"}
+  - {name: growing,   expr: "pe_ttm > 0 and pe_static > 0 and pe_ttm < 0.95 * pe_static"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+
+rank:
+  - {expr: "pct_rank(pe_static / pe_ttm)", weight: 1.0}
+  - {expr: "pct_rank(roe_best)",          weight: 1.0}
+  - {expr: "pct_rank(ret_63d)",           weight: 1.0}
+
+top_n: 30
+max_per_industry: 4

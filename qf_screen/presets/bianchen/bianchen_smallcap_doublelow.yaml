@@ -1,0 +1,31 @@
+name: bianchen_smallcap_doublelow
+description: >
+  边城浪子1986's 双低小市值 basket (his small-cap floors doctrine:
+  smallest caps with no delisting risk; ~15亿 shell floor in bear
+  markets). One leg per factor KIND: baseVal carries mosCost+lowTsVal
+  (low-position value family), belowHigh carries rangeLow. Bottom-
+  quartile market cap keeps the basket honest to the doctrine; the
+  listing-age and ST guards carry the no-delisting-risk half.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 5e7"}
+  - {name: small_cap,  expr: "pct_rank(market_cap_bn) <= 0.25"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+  - {name: covered,    expr: "factor_Bianchen__smallDoubleLowC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__smallDoubleLowC1)", weight: 1.5}
+  - {expr: "pct_rank(factor_Bianchen__smallOverflowC1)",  weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__baseValC1)",       weight: 1.0}
+    # kind-rep of mosCostC1, lowTsValC1
+  - {expr: "pct_rank(factor_Bianchen__belowHighC1)",     weight: 1.0}
+    # kind-rep of rangeLowC1
+
+top_n: 20
+max_per_industry: 3

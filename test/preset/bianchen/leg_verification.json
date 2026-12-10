@@ -1,0 +1,371 @@
+[
+ {
+  "leg": "accessLiqC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520405,
+  "pearson": 0.99999,
+  "spearman": 0.99997,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "agedTrapC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 342637,
+  "pearson": 1.0,
+  "spearman": 0.99999,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "attnRiseC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "bandFlatC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 464374,
+  "pearson": 1.0,
+  "spearman": 0.99996,
+  "rank_gap": 0.00237
+ },
+ {
+  "leg": "baseMedC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 904356,
+  "pearson": 1.0,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "baseValC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520278,
+  "pearson": 1.0,
+  "spearman": 0.99996,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "belowHighC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99994,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "bigCoreC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 908546,
+  "pearson": 1.0,
+  "spearman": 1.0,
+  "rank_gap": 0.00035
+ },
+ {
+  "leg": "capituTurnC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 951004,
+  "pearson": 1.0,
+  "spearman": 0.99996,
+  "rank_gap": 0.00205
+ },
+ {
+  "leg": "closeStrC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 1030426,
+  "pearson": 1.0,
+  "spearman": 1.0,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "cycTroughC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 908506,
+  "pearson": 0.99999,
+  "spearman": 1.0,
+  "rank_gap": 0.00028
+ },
+ {
+  "leg": "defMomC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 0.99999,
+  "spearman": 0.99991,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "dipInUpC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520405,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "distExhC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 904356,
+  "pearson": 1.0,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "dualCheapC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 908506,
+  "pearson": 1.0,
+  "spearman": 1.0,
+  "rank_gap": 0.00026
+ },
+ {
+  "leg": "fadeSilenceC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520405,
+  "pearson": 1.0,
+  "spearman": 0.99994,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "freshHighC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 955208,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.00107
+ },
+ {
+  "leg": "gapFearC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 894115,
+  "pearson": 1.0,
+  "spearman": 0.99999,
+  "rank_gap": 0.0008
+ },
+ {
+  "leg": "gentleDipC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 950109,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.00208
+ },
+ {
+  "leg": "heavyFlowC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99992,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "laggardC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520405,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "liquidValC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 903863,
+  "pearson": 1.0,
+  "spearman": 0.9999,
+  "rank_gap": 0.00045
+ },
+ {
+  "leg": "microAmtC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99985,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "momContC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 476667,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.00181
+ },
+ {
+  "leg": "peFallC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 623029,
+  "pearson": 1.0,
+  "spearman": 0.99995,
+  "rank_gap": 0.00175
+ },
+ {
+  "leg": "pullQuietC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 992632,
+  "pearson": 1.0,
+  "spearman": 0.99996,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "quietC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 904356,
+  "pearson": 1.0,
+  "spearman": 0.99993,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "relHistC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 466597,
+  "pearson": 0.99999,
+  "spearman": 0.99997,
+  "rank_gap": 0.00092
+ },
+ {
+  "leg": "roeImprC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 623029,
+  "pearson": 0.99999,
+  "spearman": 0.99997,
+  "rank_gap": 0.00163
+ },
+ {
+  "leg": "skewFearC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 904356,
+  "pearson": 1.0,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "smallDoubleLowC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 1031780,
+  "pearson": 1.0,
+  "spearman": 1.0,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "smallOverflowC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99994,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "stabBottomC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 329073,
+  "pearson": 0.99999,
+  "spearman": 0.99995,
+  "rank_gap": 0.00193
+ },
+ {
+  "leg": "stretchRevC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 955208,
+  "pearson": 1.0,
+  "spearman": 0.99995,
+  "rank_gap": 0.00157
+ },
+ {
+  "leg": "tailwValC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697334,
+  "pearson": 0.99999,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "topEuphC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 629070,
+  "pearson": 1.0,
+  "spearman": 0.99996,
+  "rank_gap": 0.00095
+ },
+ {
+  "leg": "trendFundC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 698027,
+  "pearson": 1.0,
+  "spearman": 0.99997,
+  "rank_gap": 0.00096
+ },
+ {
+  "leg": "valMomLtC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 520278,
+  "pearson": 0.99999,
+  "spearman": 0.99999,
+  "rank_gap": 0.0
+ },
+ {
+  "leg": "valgravC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 619140,
+  "pearson": 0.99999,
+  "spearman": 0.99995,
+  "rank_gap": 0.00101
+ },
+ {
+  "leg": "valgravC2",
+  "verdict": "OK",
+  "note": "",
+  "cells": 619140,
+  "pearson": 0.99999,
+  "spearman": 0.99998,
+  "rank_gap": 0.00123
+ },
+ {
+  "leg": "volAbsorbC1",
+  "verdict": "OK",
+  "note": "",
+  "cells": 697672,
+  "pearson": 1.0,
+  "spearman": 0.99998,
+  "rank_gap": 0.0
+ }
+]

@@ -1,0 +1,30 @@
+name: bianchen_distilled_contrarian
+description: >
+  Thematic distill (contrarian) of xueqiu blogger archive: 边城浪子1986 daily dynamics 2015-2026's doctrine (2026-12-07): the contrarian-clustered non-redundant computed Bianchen columns.
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  # hard_filter doctrine (17 day(s)): 股价长期锚定真实业绩与真需求，选股须经财报及高频数据验证，远离无业绩概念炒作
+  # ^ untranslated — curate the threshold by hand before enabling:
+  # - {name: <slug>, expr: "..."}
+  # hard_filter doctrine (16 day(s)): 永不用杠杆：不开融资不贷款炒股，牛市早期的杠杆ETF也不要轻易尝试。
+  # ^ untranslated — curate the threshold by hand before enabling:
+  # - {name: <slug>, expr: "..."}
+  # hard_filter doctrine (14 day(s)): 回避近3-10年涨幅数倍的高位股与明星股，前20%明星股后十年相对收益-17.8%，耐心等深度调整。
+  # ^ untranslated — curate the threshold by hand before enabling:
+  # - {name: <slug>, expr: "..."}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__gentleDipC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__baseMedC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__skewFearC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__pullQuietC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__gapFearC1)", weight: 1.0}
+
+top_n: 30
+max_per_industry: 4

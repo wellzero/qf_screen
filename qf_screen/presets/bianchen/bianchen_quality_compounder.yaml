@@ -1,0 +1,29 @@
+name: bianchen_quality_compounder
+description: >
+  边城浪子1986's growth-validates-value half (growth-validated
+  valuation, 16 corpus days): buy cheapness that is BECOMING better —
+  earnings growing into price. One leg per factor KIND: bigCore carries
+  stableCheap+defVal+stabEarn (the defensive stable-value family).
+  ROE floor keeps the compounder real; the PE ceiling keeps it cheap.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,  expr: "amount_ma20 >= 1e8"}
+  - {name: roe,     expr: "roe_best > 0.08", na_pass: true}
+  - {name: pe_cap,  expr: "pe_ttm > 0 and pe_ttm < 35", na_pass: true}
+  - {name: covered, expr: "factor_Bianchen__roeImprC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__roeImprC1)",  weight: 1.5}
+  - {expr: "pct_rank(factor_Bianchen__peFallC1)",   weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__bigCoreC1)",  weight: 1.0}
+    # kind-rep of stableCheapC1, defValC1, stabEarnC1
+  - {expr: "pct_rank(factor_Bianchen__valMomLtC1)", weight: 1.0}
+
+top_n: 20
+max_per_industry: 4

@@ -1,0 +1,33 @@
+name: bianchen_growth_to_value
+description: >
+  边城浪子1986 "成长的性价比" (growth-per-valuation): rank by how much
+  growth a unit of price buys. The md lead
+  (md-md-growth-to-valuation-cost-effective) sketched
+  Winsor(Div($ni_growth, $pb)) ranked, long the top decile, rev_growth
+  as fallback numerator, quarterly rebalance. The screen store has no
+  profit_growth/rev_growth coverage, so the ratio leg is expressed by
+  its standard name: peg (price per unit of earnings growth), ranked
+  inversely — low peg IS growth bought cheap, the lead's own thesis.
+  The rev_growth fallback leg has no data analogue and is dropped
+  (noted, not silently). Guards: positive peg so negative-growth names
+  cannot enter, P/E floor/ceiling so a tiny denominator cannot game
+  the ratio, small quality tilt as in the library's garp_peg.
+  [source: xueqiu-bianchen / md-md-growth-to-valuation-cost-effective]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,   expr: "amount_ma20 >= 1e8"}
+  - {name: peg_ok,   expr: "peg > 0 and peg < 2"}
+  - {name: price,    expr: "pe_ttm > 0 and pe_ttm < 60"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+
+rank:
+  - {expr: "pct_rank(1 / peg)",   weight: 1.0}
+  - {expr: "pct_rank(roe_best)",  weight: 0.3}
+
+top_n: 30
+max_per_industry: 4

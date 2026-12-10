@@ -1,0 +1,78 @@
+{
+ "representatives": [
+  "momContC1",
+  "attnRiseC1",
+  "baseMedC1",
+  "belowHighC1",
+  "capituTurnC1",
+  "closeStrC1",
+  "defMomC1",
+  "distExhC1",
+  "freshHighC1",
+  "gentleDipC1",
+  "heavyFlowC1",
+  "liquidValC1",
+  "microAmtC1",
+  "pullQuietC1",
+  "quietC1",
+  "skewFearC1",
+  "smallDoubleLowC1",
+  "smallOverflowC1",
+  "stretchRevC1",
+  "tailwValC1",
+  "trendFundC1",
+  "volAbsorbC1",
+  "accessLiqC1",
+  "baseValC1",
+  "dipInUpC1",
+  "fadeSilenceC1",
+  "laggardC1",
+  "valMomLtC1",
+  "bigCoreC1",
+  "cycTroughC1",
+  "dualCheapC1",
+  "gapFearC1",
+  "peFallC1",
+  "roeImprC1",
+  "topEuphC1",
+  "relHistC1",
+  "bandFlatC1",
+  "agedTrapC1",
+  "stabBottomC1"
+ ],
+ "absorbed": {
+  "attnRiseC1": [
+   "crowdFadeC1"
+  ],
+  "belowHighC1": [
+   "rangeLowC1"
+  ],
+  "quietC1": [
+   "shellCapC1",
+   "persistEYC1"
+  ],
+  "microAmtC1": [
+   "thinFloatC1"
+  ],
+  "stretchRevC1": [
+   "vwapAboveC1"
+  ],
+  "baseValC1": [
+   "mosCostC1",
+   "lowTsValC1"
+  ],
+  "cycTroughC1": [
+   "roeProxyC1",
+   "valgravC1",
+   "valgravC2"
+  ],
+  "bigCoreC1": [
+   "stableCheapC1",
+   "defValC1",
+   "stabEarnC1"
+  ],
+  "momContC1": [
+   "agedRevC1"
+  ]
+ }
+}

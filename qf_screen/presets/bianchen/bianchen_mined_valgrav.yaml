@@ -1,0 +1,32 @@
+name: bianchen_mined_valgrav
+description: >
+  The mined bianchen valuation-gravity factor AS the screen. The two DSL
+  candidates the leads funnel translated from the blogger's 估值引力
+  doctrine — c1: Sub(Rank(Mean($pe,60)), Rank(Mean($pb,60))), c2: the
+  size-neutral RegNeut of the same — computed over the PIT cn top-500
+  panel and served through the pool factor bridge
+  (qf_factor_pool/screen/bianchen/Bianchen.csv). Filters stay deliberately
+  minimal (hygiene + liquidity + factor coverage) so the MINED FACTOR is
+  the selection: top_n names by c1 with the size-neutral c2 at half
+  weight. Higher factor value = cheaper (high $pe rank, low $pb rank per
+  the lead's convention). The native bianchen_valuation_gravity preset
+  re-derives the same idea from vendor snapshots; this one ranks on the
+  funnel's own computed values.
+  [source: xueqiu-bianchen / md-md-valuation-gravity seed formulas c1+c2]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: covered,    expr: "abs(factor_Bianchen__valgravC1) <= 2"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__valgravC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__valgravC2)", weight: 0.5}
+
+top_n: 30
+max_per_industry: 4

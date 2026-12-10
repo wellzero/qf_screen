@@ -1,0 +1,31 @@
+name: bianchen_momentum_trend
+description: >
+  边城浪子1986's trend half (his exit discipline rides winners, sells
+  at fair value — never knife-catches a broken trend): funded uptrends
+  with fresh highs, day-end strength, and defensive rotation inside
+  them. One leg per factor KIND: momCont (the 93%-coverage backbone)
+  carries agedRev (its reversal mirror). The 200d stack is the trend
+  gate; the lottery guard refuses one-spike dynamics.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: stack,      expr: "ma_ratio_200 > 1"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+  - {name: covered,    expr: "factor_Bianchen__momContC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__momContC1)",   weight: 1.5}
+    # kind-rep of agedRevC1
+  - {expr: "pct_rank(factor_Bianchen__trendFundC1)", weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__freshHighC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__closeStrC1)",  weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__defMomC1)",    weight: 0.75}
+
+top_n: 20
+max_per_industry: 4

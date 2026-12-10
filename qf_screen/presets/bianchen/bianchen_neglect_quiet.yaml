@@ -1,0 +1,28 @@
+name: bianchen_neglect_quiet
+description: >
+  边城浪子1986's neglect doctrine: 无人问津处买，人声鼎沸处卖. One leg
+  per factor KIND: quiet carries shellCap+persistEY (low-turnover
+  family), microAmt carries thinFloat (micro-liquidity family). A
+  patient accumulation screen — hence the liquidity FLOOR, not ceiling.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 5e7"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+  - {name: covered,    expr: "factor_Bianchen__quietC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__quietC1)",       weight: 1.5}
+    # kind-rep of shellCapC1, persistEYC1
+  - {expr: "pct_rank(factor_Bianchen__fadeSilenceC1)", weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__microAmtC1)",    weight: 1.0}
+    # kind-rep of thinFloatC1
+  - {expr: "pct_rank(factor_Bianchen__accessLiqC1)",   weight: 1.0}
+
+top_n: 20
+max_per_industry: 4

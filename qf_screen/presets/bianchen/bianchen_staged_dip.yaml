@@ -1,0 +1,30 @@
+name: bianchen_staged_dip
+description: >
+  边城浪子1986's signature discipline (his most-repeated rule, 40 corpus
+  days): staged entries on orderly pullbacks, never chasing. One leg per
+  factor KIND: stretchRev carries vwapAbove (both fade short-term
+  surges). The 200d stack keeps every dip a dip IN an uptrend.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: stack,      expr: "ma_ratio_200 > 1"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+  - {name: covered,    expr: "factor_Bianchen__gentleDipC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__gentleDipC1)", weight: 1.5}
+  - {expr: "pct_rank(factor_Bianchen__pullQuietC1)", weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__dipInUpC1)",   weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__bandFlatC1)",  weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__baseMedC1)",   weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__stretchRevC1)", weight: 0.75}
+    # kind-rep of vwapAboveC1
+
+top_n: 20
+max_per_industry: 4

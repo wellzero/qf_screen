@@ -1,0 +1,29 @@
+name: bianchen_contrarian_washout
+description: >
+  边城浪子1986's fear-at-the-lows contrarianism (23 corpus days) as a
+  washout screen: buy panic, not drift. One leg per factor KIND; aged
+  traps (multi-baggers that look cheap) are explicitly shorted by
+  agedTrap. The PE ceiling keeps the fear cheap.
+  [source: xueqiu-bianchen / quant-distill-person 2026-12-07]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: not_euphoric, expr: "pe_ttm < 60", na_pass: true}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+  - {name: covered,    expr: "factor_Bianchen__capituTurnC1 >= -1e9"}
+
+rank:
+  - {expr: "pct_rank(factor_Bianchen__capituTurnC1)", weight: 1.5}
+  - {expr: "pct_rank(factor_Bianchen__volAbsorbC1)",  weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__skewFearC1)",   weight: 1.25}
+  - {expr: "pct_rank(factor_Bianchen__stabBottomC1)", weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__gapFearC1)",    weight: 1.0}
+  - {expr: "pct_rank(factor_Bianchen__agedTrapC1)",   weight: 0.75}
+
+top_n: 20
+max_per_industry: 4

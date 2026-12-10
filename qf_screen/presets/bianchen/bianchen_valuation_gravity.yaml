@@ -1,0 +1,30 @@
+name: bianchen_valuation_gravity
+description: >
+  边城浪子1986 "估值引力" as a screen, not an IC factor: long the cheap
+  names on BOTH smoothed valuation metrics and hold for a quarter. The
+  md lead (md-md-valuation-gravity) sketched Mean($pe,60)/Mean($pb,60)
+  ranked cross-sectionally, long the cheap quintile, quarterly
+  rebalance. Screen form: positive earnings and book (so neither ratio
+  can be gamed by a broken denominator), sanity caps replacing the
+  sketch's winsorization, ranked by earnings yield plus book yield
+  (the two "gravity" legs, equal weight). Its IC-factor twin already
+  died at the rank-IC bar; this is the doctrine's native shape.
+  [source: xueqiu-bianchen / md-md-valuation-gravity]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: earning,    expr: "pe_ttm > 0 and pe_ttm < 60"}
+  - {name: book,       expr: "pb > 0 and pb < 15"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+
+rank:
+  - {expr: "pct_rank(earnings_yield)", weight: 1.0}
+  - {expr: "pct_rank(1 / pb)",         weight: 1.0}
+
+top_n: 30
+max_per_industry: 4

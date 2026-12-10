@@ -1,0 +1,36 @@
+name: bianchen_base_breakout
+description: >
+  边城浪子1986 "长期横盘突破" (long flat base, then breakout): the
+  purest screen doctrine of the four — an event, not a score. The md
+  lead (md-md-long-base-breakout-ladder) sketched: breakout when close
+  exceeds the prior 120d max while the 120d return-volatility sits in
+  its lowest tercile (the flat base), held on a weekly horizon; the
+  laddered entries are execution, not signal. The screen vocabulary
+  has no shifted-rolling-max, so the breakout leg is adapted to its
+  nearest native expression: within 5% of the 52-week high AND above
+  the 200d mean — for a name that spent half a year flat, hitting the
+  120d max IS approaching the 52-week high. Base flatness stays
+  literal: bottom third of vol_120d. The lottery filter keeps a
+  single spike day from faking the breakout, and the limit-up guard at
+  validation time refuses entries you could not actually buy.
+  [source: xueqiu-bianchen / md-md-long-base-breakout-ladder]
+
+universe:
+  boards: [a_share]
+  exclude_st: true
+  min_listed_days: 365
+
+filters:
+  - {name: liquid,     expr: "amount_ma20 >= 1e8"}
+  - {name: near_high,  expr: "high252_ratio >= 0.95"}
+  - {name: stack,      expr: "ma_ratio_200 > 1"}
+  - {name: flat_base,  expr: "pct_rank(vol_120d) <= 0.34"}
+  - {name: not_lottery, expr: "pct_rank(max21) < 0.9"}
+
+rank:
+  - {expr: "pct_rank(high252_ratio)", weight: 1.0}
+  - {expr: "pct_rank(-vol_120d)",     weight: 0.5}
+  - {expr: "pct_rank(mom_63s21)",     weight: 0.5}
+
+top_n: 30
+max_per_industry: 4
