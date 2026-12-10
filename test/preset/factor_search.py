@@ -1,6 +1,7 @@
-"""On-universe factor search: which factors work INSIDE each bianchen screen?
+"""On-universe factor search: which factors work INSIDE each screen?
 
-Two-stage research tool (2026-12-10).  Stage 1 rebuilds every bianchen
+Two-stage research tool (2026-12-10, generalized past bianchen the same
+day: it sweeps EVERY preset the loader knows).  Stage 1 rebuilds each
 preset's causal membership schedule (``ScreenEngine.schedule`` with
 ``apply_top_n=False`` — the all-passers pool, forward-filled between
 rebalance dates).  Stage 2 sweeps every candidate factor the two factor
@@ -17,14 +18,17 @@ x horizon:
   t-stat       on-universe IC mean / SE
 
 For each preset's top findings it also reports max |corr| vs that
-preset's own rank legs (the no-double-counting guard).
+preset's own factor legs (any factor_<Family>__<column> it already
+blends — the no-double-counting guard).  A preset's own legs are
+excluded from its discoveries.
 
 Standalone (heavy: store + schedules + matrices, ~10-20 min); not
 pytest-collected.  Run:
 
   python factor_search.py [--start 2025-01-01] [--end 2026-10-01]
                           [--freq M] [--horizons 5,10,20]
-                          [--presets name ...] [--max-cols-per-family 60]
+                          [--presets name ...]        # default: EVERY preset
+                          [--max-cols-per-family 60]
 
 Writes factor_search_report.md + factor_search_report.json beside this
 script and prints the top tables.  Read-only otherwise.
@@ -42,18 +46,10 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-PRESET_DIR = REPO / "qf_screen" / "presets" / "bianchen"
 POOL_DIR = Path(os.environ.get("QF_BIANCHEN_POOL_DIR")
                 or REPO.parent / "qf_factor_pool" / "screen" / "bianchen")
 EQUITY_ROOT = Path(os.environ.get("QF_EQUITY_ROOT")
                    or "/home/data/quant_free_data/cn/equity")
-
-HAND_PRESETS = [
-    "bianchen_value_anchor", "bianchen_quality_compounder",
-    "bianchen_staged_dip", "bianchen_contrarian_washout",
-    "bianchen_neglect_quiet", "bianchen_smallcap_doublelow",
-    "bianchen_momentum_trend", "bianchen_tailwind_rotation",
-]
 
 #: per-symbol csv file stems that are FACTOR families (raw data out)
 FACTOR_FILE_STEMS = re.compile(
@@ -72,9 +68,14 @@ def build_schedules(engine, names, start, end, freq, calendar):
     from qf_screen.engine import ScreenSpec
     out = {}
     for name in names:
-        spec = ScreenSpec.from_yaml(name)
-        sched, _ = engine.schedule(spec, start=start, end=end, freq=freq,
-                                   apply_top_n=False)
+        try:
+            spec = ScreenSpec.from_yaml(name)
+            sched, _ = engine.schedule(spec, start=start, end=end,
+                                       freq=freq, apply_top_n=False)
+        except Exception as exc:  # a preset the engine cannot schedule
+            print(f"  schedule {name}: UNSCHEDULABLE ({type(exc).__name__}:"
+                  f" {str(exc)[:80]})", flush=True)
+            continue
         if sched is None or not len(sched):
             print(f"  schedule {name}: EMPTY", flush=True)
             continue
@@ -233,16 +234,19 @@ def main(argv=None) -> int:
     ap.add_argument("--end", default="2026-10-01")
     ap.add_argument("--freq", default="M", choices=("W", "M", "Q"))
     ap.add_argument("--horizons", default="5,10,20")
-    ap.add_argument("--presets", nargs="+", default=None)
+    ap.add_argument("--presets", nargs="+", default=None,
+                    help="default: every preset the loader knows")
     ap.add_argument("--max-cols-per-family", type=int, default=60)
     opt = ap.parse_args(argv)
     horizons = [int(h) for h in opt.horizons.split(",")]
-    preset_names = opt.presets or HAND_PRESETS
+    from qf_screen.presets import list_presets
+    preset_names = opt.presets or list(list_presets())
 
     os.environ.setdefault("QF_SCREEN_FACTOR_PROVIDERS", "xq,lxg")
     print("building store + panel (warmup before window) ...", flush=True)
     from qf_screen.data import CNDataStore
     from qf_screen.engine import ScreenEngine
+    from qf_screen.presets import load_preset
 
     store = CNDataStore(start=str(pd.Timestamp(opt.start)
                                   - pd.Timedelta(days=500)))
@@ -268,17 +272,21 @@ def main(argv=None) -> int:
         mask = schedules.get(pname)
         if mask is None:
             continue
-        leg_names = sorted(set(re.findall(
-            r"factor_Bianchen__(\w+)",
-            (PRESET_DIR / f"{pname}.yaml").read_text(encoding="utf-8")))
-            - {"covered"})  # gate names don't match the regex anyway
-        leg_mats = [cands.get("Bianchen", {}).get(l) for l in leg_names]
+        doc = load_preset(pname)
+        leg_pairs = set()
+        for entry in doc.get("rank") or []:
+            leg_pairs |= set(re.findall(r"factor_([A-Za-z0-9_]+?)__(\w+)",
+                                        str(entry.get("expr", ""))))
+        for f in doc.get("filters") or []:
+            leg_pairs |= set(re.findall(r"factor_([A-Za-z0-9_]+?)__(\w+)",
+                                        str(f.get("expr", ""))))
+        leg_mats = [cands.get(fam, {}).get(col) for fam, col in leg_pairs]
         leg_mats = [m for m in leg_mats if m is not None]
         rows = []
         for fam, cols in cands.items():
             for col, mat in cols.items():
-                if fam == "Bianchen" and col in leg_names:
-                    continue  # own legs are not discoveries
+                if (fam, col) in leg_pairs:
+                    continue  # a preset's own legs are not discoveries
                 for h in horizons:
                     u = ic_stats(daily_spearman(mat, fwd[h], mask))
                     if u is None:
@@ -298,7 +306,7 @@ def main(argv=None) -> int:
         report[pname] = rows
         print(f"  {pname}: {len(rows)} evaluable factor-horizons", flush=True)
 
-    md = ["# bianchen on-universe factor search", "",
+    md = ["# on-universe factor search", "",
           f"schedules {opt.start}..{opt.end} freq={opt.freq}; horizons "
           f"{horizons}; delta = IC_on_universe - IC_all_A; corr/legs = "
           f"max |corr| vs the preset's own rank legs (double-count guard)",
