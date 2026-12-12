@@ -727,9 +727,39 @@ def cmd_pit(args) -> int:
     store = _build_store(args)
     engine = ScreenEngine(store)
     spec = _load_spec(args, store)
-    schedule, funnel = engine.schedule(spec, start=args.start, end=args.end,
-                                       freq=args.freq, out_path=args.out,
-                                       apply_top_n=not args.all_passers)
+    if getattr(args, "persist_run_dir", None):
+        from qf_screen.screen_run import persist_screen_run
+        result = persist_screen_run(
+            args.preset, args.persist_run_dir, start=args.start, end=args.end,
+            freq=args.freq or "M", apply_top_n=not args.all_passers,
+            seed_previous=bool(getattr(args, "seed_previous", False)),
+            store=store)
+        schedule, funnel, detail = result["schedule"], pd.DataFrame(), result["detail"]
+        _warn(_screen_warnings(store, engine))
+        print(f"persisted run directory: {result['out_dir']} "
+              f"({len(detail.rebalances)} rebalances, "
+              f"{int(detail.rebalances['is_empty'].sum())} empty, "
+              f"seed={result['manifest']['schedule_detail']['seed_date']})")
+        return 0
+    if getattr(args, "completed_only", False) or getattr(args, "seed_previous", False) \
+            or getattr(args, "calendar_out", None):
+        schedule, funnel, detail = engine.schedule(
+            spec, start=args.start, end=args.end, freq=args.freq,
+            out_path=args.out, apply_top_n=not args.all_passers,
+            completed_only=bool(getattr(args, "completed_only", False)),
+            seed_previous=bool(getattr(args, "seed_previous", False)),
+            return_detail=True)
+        if args.calendar_out:
+            cal = detail.rebalances.copy()
+            cal["date"] = cal["date"].dt.strftime("%Y-%m-%d")
+            cal["decision_date"] = cal["decision_date"].dt.strftime("%Y-%m-%d")
+            cal.to_csv(args.calendar_out, index=False)
+        for warning in detail.warnings:
+            logger.warning("%s", warning)
+    else:
+        schedule, funnel = engine.schedule(
+            spec, start=args.start, end=args.end, freq=args.freq,
+            out_path=args.out, apply_top_n=not args.all_passers)
     _warn(_screen_warnings(store, engine))
     per_day = schedule.groupby("date")["symbol"].nunique() if not schedule.empty else {}
     if len(per_day):
@@ -1470,10 +1500,18 @@ def build_parser() -> argparse.ArgumentParser:
     pit.add_argument("preset")
     pit.add_argument("--start", required=True)
     pit.add_argument("--end", required=True)
-    pit.add_argument("--freq", default=None, choices=("W", "M", "Q"),
-                     help="rebalance cadence (default: every session)")
+    pit.add_argument("--freq", default=None, choices=("D", "W", "M", "Q"),
+                     help="rebalance cadence (default: every session; D = daily screen)")
     pit.add_argument("--all-passers", action="store_true",
                      help="export every passer: no top_n truncation, no industry cap")
+    pit.add_argument("--completed-only", action="store_true",
+                     help="drop a truncated final period-end (only completed periods)")
+    pit.add_argument("--seed-previous", action="store_true",
+                     help="prepend the previous completed period's snapshot as a seed")
+    pit.add_argument("--calendar-out", default=None,
+                     help="write the full rebalance calendar (incl. zero-member dates)")
+    pit.add_argument("--persist-run-dir", default=None,
+                     help="write universe/calendar/seed/wide/manifest artifacts to DIR")
     _screen_flags(pit, universe=True, top=True, formats=(), out="schedule CSV path")
     pit.set_defaults(func=cmd_pit)
 

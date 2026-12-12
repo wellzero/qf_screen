@@ -703,8 +703,9 @@ class ScreenEngine:
 
     # -------------------------------------------------------- schedule
     def schedule(self, spec: ScreenSpec, start=None, end=None, freq: str = None,
-                 out_path: Optional[str] = None, apply_top_n: bool = True
-                 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+                 out_path: Optional[str] = None, apply_top_n: bool = True,
+                 *, completed_only: bool = False, seed_previous: bool = False,
+                 return_detail: bool = False):
         """The causal PIT schedule: membership at ``t`` from data strictly
         before ``t`` (row ``t-1`` of every feature table).
 
@@ -724,7 +725,17 @@ class ScreenEngine:
         v0.1 wrote, e.g. to study the pre-truncation pool: no truncation
         and no cap).  The industry tags are TODAY's classification (see
         :class:`ScreenSpec`).
+
+        Opt-in keyword arguments (defaults preserve the legacy 2-tuple):
+        ``completed_only`` drops a truncated final period-end; ``seed_previous``
+        prepends the previous completed period's snapshot so early trading
+        inherits membership; ``return_detail`` returns a third
+        :class:`~qf_screen.schedule.ScheduleDetail` carrying every rebalance
+        date (including zero-member snapshots), the seed date, and non-PIT
+        warnings.
         """
+        from qf_screen.schedule import (
+            ScheduleDetail, completed_period_end_positions)
         calendar = self.panel.calendar
         lo = max(1, int(calendar.searchsorted(pd.Timestamp(start).normalize())))
         if start is None:
@@ -732,9 +743,24 @@ class ScreenEngine:
         hi = len(calendar) - 1 if end is None else min(
             len(calendar) - 1,
             int(calendar.searchsorted(pd.Timestamp(end).normalize(), side="right")) - 1)
-        positions = list(range(lo, hi + 1))
+        positions = list(range(lo, hi + 1)) if hi >= lo else []
+        seed_positions: List[int] = []
         if freq:
-            positions = self._period_end_positions(positions, freq)
+            if completed_only:
+                decision = getattr(self.store, "decision_date", calendar[-1])
+                seed_positions = completed_period_end_positions(
+                    calendar, range(1, lo), freq, decision_date=decision)
+                positions = completed_period_end_positions(
+                    calendar, positions, freq, decision_date=decision)
+            else:
+                positions = self._period_end_positions(positions, freq)
+        if seed_previous and freq:
+            if seed_positions:
+                positions = [seed_positions[-1]] + positions
+            elif not completed_only:
+                prior = self._period_end_positions(list(range(1, lo)), freq)
+                if prior:
+                    positions = [prior[-1]] + positions
         blocked = self._st_blocked_table() if spec.universe.st_band else None
         filters = spec.all_filters()          # compiled once, not per date
         ranker = spec.ranker()
@@ -746,14 +772,30 @@ class ScreenEngine:
 
         rows: List[Dict] = []
         funnel_sum: Dict[str, List[float]] = {}
+        rebal_rows: List[Dict] = []
+        seed_date: Optional[pd.Timestamp] = None
         for pos in positions:
             mask, rule_masks, scores, rule_unknown = self._evaluate(spec, pos - 1, filters, ranker)
             if blocked is not None:
                 mask = self._apply_st_band(mask, pos - 1)
             date = calendar[pos]
+            if return_detail and seed_previous and pos < lo and seed_date is None:
+                seed_date = date
             members = self._rank_members(eff_spec, mask,
                                           scores if ranker is not None else None,
                                           self.panel.symbols, industry)
+            if return_detail:
+                n_scored = int((mask & np.isfinite(scores)).sum()) \
+                    if scores is not None else int(mask.sum())
+                rebal_rows.append({
+                    "date": date,
+                    "decision_date": calendar[pos - 1],
+                    "n_passers": int(mask.sum()),
+                    "n_scored": n_scored,
+                    "n_members": int(len(members)),
+                    "is_empty": len(members) == 0,
+                    "is_seed": bool(seed_previous and pos < lo),
+                })
             for symbol in members:
                 rows.append({"date": date, "symbol": symbol})
             for name, passed in rule_masks.items():
@@ -763,6 +805,8 @@ class ScreenEngine:
                     tally[1] += int(rule_unknown[name].sum())
                 tally[2] += 1
         schedule = pd.DataFrame(rows, columns=["date", "symbol"])
+        if not schedule.empty:
+            schedule["symbol"] = schedule["symbol"].astype(str)
         funnel = pd.DataFrame(
             [{"rule": name, "avg_passing": passed / max(count, 1.0),
               "avg_unknown": unknown / max(count, 1.0)}
@@ -773,7 +817,25 @@ class ScreenEngine:
             schedule.assign(date=schedule["date"].dt.strftime("%Y-%m-%d")) \
                 .to_csv(out, index=False)
             logger.info("wrote PIT schedule (%d rows) to %s", len(schedule), out_path)
-        return schedule, funnel
+        if not return_detail:
+            return schedule, funnel
+        warnings = list(self.panel.warnings)
+        if apply_top_n and spec.max_per_industry:
+            warnings.append(
+                f"max_per_industry={spec.max_per_industry} uses present-day "
+                "industry_l1 classifications (non-PIT input)")
+        if spec.universe.exclude_st and not spec.universe.st_band:
+            warnings.append(
+                "exclude_st uses the current company-list snapshot "
+                "(forward-only ST flag, not historical PIT)")
+        detail = ScheduleDetail(
+            rebalances=pd.DataFrame(rebal_rows, columns=[
+                "date", "decision_date", "n_passers", "n_scored",
+                "n_members", "is_empty", "is_seed"]),
+            seed_date=seed_date,
+            warnings=warnings,
+        )
+        return schedule, funnel, detail
 
     def _period_end_positions(self, positions: Sequence[int], freq: str) -> List[int]:
         """The LAST session of each ``freq`` period inside ``positions``

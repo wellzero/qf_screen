@@ -135,3 +135,63 @@ def test_st_band_optin_is_best_effort(engine, spec):
                                               st_band=True))
     result = engine.run(banded)
     assert result is not None
+
+
+def test_schedule_completed_only_avoids_truncated_month_end(engine, spec):
+    """A mid-month --end must not invent a month-end at the truncated day."""
+    cal = engine.panel.calendar
+    may = cal[(cal.year == 2026) & (cal.month == 5)]
+    mid_may = may[len(may) // 2]
+    legacy, _ = engine.schedule(
+        spec, start=str(cal[200].date()), end=str(mid_may.date()), freq="M")
+    assert mid_may in set(legacy["date"])          # legacy invents the cutoff
+
+    completed, _, detail = engine.schedule(
+        spec, start=str(cal[200].date()), end=str(mid_may.date()), freq="M",
+        completed_only=True, return_detail=True)
+    dates = set(pd.DatetimeIndex(detail.rebalances["date"]))
+    apr_end = cal[(cal.year == 2026) & (cal.month == 4)][-1]
+    assert mid_may not in dates and may[-1] not in dates
+    assert apr_end in dates                        # April's completed month-end stays
+    assert detail.seed_date is None
+
+
+def test_schedule_detail_seed_and_zero_membership(engine):
+    """Zero-member rebalances stay visible in the calendar (resetting
+    downstream asof membership) and the previous completed month seeds."""
+    empty_spec = ScreenSpec(
+        name="none", filters=[{"name": "impossible", "expr": "pe_ttm < 0"}],
+        rank=[], top_n=None, universe=UniverseSpec(boards=("all",)))
+    cal = engine.panel.calendar
+    apr_end = cal[(cal.year == 2026) & (cal.month == 4)][-1]
+    may_end = cal[(cal.year == 2026) & (cal.month == 5)][-1]
+    jun_end = cal[(cal.year == 2026) & (cal.month == 6)][-1]
+    sched, _, detail = engine.schedule(
+        empty_spec, start=str((apr_end + pd.Timedelta(days=10)).date()),
+        end=str(jun_end.date()), freq="M", completed_only=True,
+        seed_previous=True, return_detail=True)
+    assert sched.empty
+    assert detail.seed_date == apr_end
+    assert list(detail.rebalances["date"]) == [apr_end, may_end, jun_end]
+    assert bool(detail.rebalances["is_empty"].all())
+    assert any("company-list" in w for w in detail.warnings)
+
+
+def test_persist_screen_run_preserves_symbols_and_provenance(engine, spec, tmp_path):
+    from qf_screen.screen_run import persist_screen_run
+
+    res = persist_screen_run(
+        "bianchen_contrarian_washout", tmp_path / "run",
+        start="2026-03-01", end="2026-06-30", freq="M", store=engine.store)
+    out = tmp_path / "run"
+    manifest = res["manifest"]
+    assert len(manifest["preset_yaml_sha256"]) == 64
+    assert any("retrospective backfill" in w for w in manifest["schedule_detail"]["warnings"])
+    wide = pd.read_csv(out / "universe_wide.csv", index_col=0)
+    assert any(str(c).startswith(("SH", "SZ", "BJ")) for c in wide.columns)
+    cal = pd.read_csv(out / "calendar.csv", dtype=str)
+    assert set(cal["is_empty"]) <= {"True", "False"}
+    seed = pd.read_csv(out / "seed.csv", dtype=str)
+    assert list(seed.columns) == ["date", "symbol"]
+    if not seed.empty:
+        assert all(len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") for s in seed["symbol"])
