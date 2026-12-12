@@ -5,12 +5,18 @@ completed monthly seed snapshot), ``calendar.csv`` (every monthly rebalance
 including zero-member dates), ``seed.csv``, ``universe_wide.csv`` (wide bool
 table so an empty snapshot resets eligibility downstream), ``funnel.csv``
 and ``manifest.json`` (preset YAML SHA-256 + effective spec + warnings).
+Every generated artifact carries its SHA-256 and row count in the manifest
+so a downstream loader can fail closed on any later modification, and the
+universe ST policy actually used is recorded explicitly (the preset's own
+retrospective name-snapshot exclusion, or the strict causal price-band
+detector variant).
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -90,13 +96,30 @@ def persist_screen_run(
     max_workers: int = 1,
     use_cache: bool = True,
     store: Optional[CNDataStore] = None,
+    st_policy: str = "preset",
 ) -> Dict[str, Any]:
-    """Build (or reuse ``store``) and persist the causal PIT screen schedule."""
+    """Build (or reuse ``store``) and persist the causal PIT screen schedule.
+
+    ``st_policy`` selects the ST/*ST universe treatment:
+
+    * ``"preset"`` — the preset's own ``universe.exclude_st`` (a CURRENT
+      company-list snapshot applied across history: retrospective, and
+      recorded as such in the manifest);
+    * ``"strict_causal"`` — a research clone with ``exclude_st=False`` and
+      ``st_band=True``: historical ST names are excluded only from their
+      band-detected dates onward, by the qf_factor price-band state machine.
+      Membership of the two variants is never merged downstream.
+    """
+    if st_policy not in ("preset", "strict_causal"):
+        raise ValueError("st_policy must be 'preset' or 'strict_causal'")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     yaml_path = preset_path(preset)
     yaml_sha = _sha256_file(yaml_path)
     spec = ScreenSpec.from_yaml(preset)
+    if st_policy == "strict_causal":
+        spec = replace(spec, universe=replace(
+            spec.universe, exclude_st=False, st_band=True))
     if store is None:
         store = CNDataStore(
             data_dir=data_dir,
@@ -171,11 +194,32 @@ def persist_screen_run(
         "current preset YAML and static store metadata applied across history: "
         "the screen definition itself is a retrospective snapshot")
 
+    def _artifact(path: Path, rows: Optional[int] = None) -> Dict[str, Any]:
+        record: Dict[str, Any] = {"file": path.name,
+                                  "sha256": _sha256_file(path)}
+        if rows is not None:
+            record["rows"] = int(rows)
+        return record
+
+    universe_policy = {
+        "st_mode": ("strict_causal_band_detector" if spec.universe.st_band
+                    else "retrospective_snapshot"),
+        "requested_st_policy": st_policy,
+        "exclude_st": bool(spec.universe.exclude_st),
+        "st_band": bool(spec.universe.st_band),
+        "note": ("historical ST exclusion via the qf_factor main-board "
+                 "price-band state machine, from each name's first blocked "
+                 "date onward" if spec.universe.st_band else
+                 "today's company-list ST snapshot applied across the whole "
+                 "history (forward-only flag; NOT point-in-time)"),
+    }
+
     manifest = {
         "preset": spec.name,
         "preset_yaml": str(yaml_path),
         "preset_yaml_sha256": yaml_sha,
         "effective_spec": preset_spec_dict(spec),
+        "universe_policy": universe_policy,
         "window": {"start": str(pd.Timestamp(start).date()),
                    "end": str(pd.Timestamp(end).date())},
         "freq": freq,
@@ -190,12 +234,15 @@ def persist_screen_run(
             "n_symbols": len(engine.panel.symbols),
         },
         "artifacts": {
-            "universe": universe_path.name,
-            "calendar": cal_path.name,
-            "seed": seed_path.name,
-            "universe_wide": wide_path.name,
-            "member_scores": scores_path.name,
-            "funnel": "funnel.csv",
+            "universe": _artifact(universe_path, len(schedule)),
+            "calendar": _artifact(cal_path, len(detail.rebalances)),
+            "seed": _artifact(
+                seed_path,
+                int((schedule["date"] == detail.seed_date).sum())
+                if detail.seed_date is not None else 0),
+            "universe_wide": _artifact(wide_path, len(wide)),
+            "member_scores": _artifact(scores_path, len(detail.member_scores)),
+            "funnel": _artifact(out / "funnel.csv", len(funnel)),
         },
     }
     manifest_path = out / "manifest.json"

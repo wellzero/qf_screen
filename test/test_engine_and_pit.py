@@ -197,6 +197,36 @@ def test_persist_screen_run_preserves_symbols_and_provenance(engine, spec, tmp_p
         assert all(len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") for s in seed["symbol"])
 
 
+def test_persist_screen_run_st_policy_and_artifact_hashes(engine, tmp_path):
+    """strict_causal clones the preset (exclude_st off, band detector on) and
+    every exported artifact carries a SHA-256 for fail-closed loading; the
+    default policy is explicitly labeled a retrospective snapshot."""
+    from qf_screen.screen_run import persist_screen_run
+
+    strict = persist_screen_run(
+        "bianchen_contrarian_washout", tmp_path / "strict",
+        start="2026-03-01", end="2026-06-30", freq="M",
+        store=engine.store, st_policy="strict_causal")["manifest"]
+    assert strict["universe_policy"]["st_mode"] == "strict_causal_band_detector"
+    assert strict["universe_policy"]["exclude_st"] is False
+    assert strict["universe_policy"]["st_band"] is True
+    assert strict["effective_spec"]["universe"]["st_band"] is True
+    for key, art in strict["artifacts"].items():
+        assert set(art) >= {"file", "sha256"}, key
+        assert len(art["sha256"]) == 64
+
+    original = persist_screen_run(
+        "bianchen_contrarian_washout", tmp_path / "orig",
+        start="2026-03-01", end="2026-06-30", freq="M",
+        store=engine.store)["manifest"]
+    assert original["universe_policy"]["st_mode"] == "retrospective_snapshot"
+    assert original["effective_spec"]["universe"]["exclude_st"] is True
+    with pytest.raises(ValueError, match="st_policy"):
+        persist_screen_run("bianchen_contrarian_washout", tmp_path / "bad",
+                           start="2026-03-01", end="2026-06-30", freq="M",
+                           store=engine.store, st_policy="nonsense")
+
+
 def test_persisted_screen_keeps_intermediate_empty_month(engine, spec, tmp_path, monkeypatch):
     """An intermediate zero-member month must survive as an all-False row in
     universe_wide.csv and reset asof eligibility on the exact execution date."""
