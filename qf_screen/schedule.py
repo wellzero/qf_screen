@@ -22,9 +22,11 @@ class ScheduleDetail:
     seed_date: Optional[pd.Timestamp] = None
     warnings: List[str] = field(default_factory=list)
     pool_inputs: List[dict] = field(default_factory=list)
+    universe_mode: str = "capped"
 
     def to_manifest(self) -> dict:
         return {
+            "universe_mode": self.universe_mode,
             "seed_date": (self.seed_date.strftime("%Y-%m-%d")
                           if self.seed_date is not None else None),
             "n_rebalances": int(len(self.rebalances)),

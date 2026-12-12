@@ -732,6 +732,8 @@ def cmd_pit(args) -> int:
         result = persist_screen_run(
             args.preset, args.persist_run_dir, start=args.start, end=args.end,
             freq=args.freq or "M", apply_top_n=not args.all_passers,
+            all_passers_mode=("rankable" if getattr(args, "rankable_passers", False)
+                              else "filter_only"),
             seed_previous=bool(getattr(args, "seed_previous", False)),
             store=store)
         schedule, funnel, detail = result["schedule"], pd.DataFrame(), result["detail"]
@@ -1504,6 +1506,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="rebalance cadence (default: every session; D = daily screen)")
     pit.add_argument("--all-passers", action="store_true",
                      help="export every passer: no top_n truncation, no industry cap")
+    pit.add_argument("--rankable-passers", action="store_true",
+                     help="with --persist-run-dir --all-passers: keep the legacy "
+                          "finite-rank-score requirement instead of filter-only")
     pit.add_argument("--completed-only", action="store_true",
                      help="drop a truncated final period-end (only completed periods)")
     pit.add_argument("--seed-previous", action="store_true",

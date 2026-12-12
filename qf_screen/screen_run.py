@@ -83,6 +83,7 @@ def persist_screen_run(
     end: str,
     freq: str = "M",
     apply_top_n: bool = False,
+    all_passers_mode: str = "filter_only",
     seed_previous: bool = True,
     warmup_days: int = 500,
     data_dir: Optional[str] = None,
@@ -104,9 +105,12 @@ def persist_screen_run(
             max_workers=max_workers,
             use_cache=use_cache,
         )
+    if all_passers_mode not in ("filter_only", "rankable"):
+        raise ValueError("all_passers_mode must be 'filter_only' or 'rankable'")
     engine = ScreenEngine(store)
     schedule, funnel, detail = engine.schedule(
         spec, start=start, end=end, freq=freq, apply_top_n=apply_top_n,
+        universe_mode=(None if apply_top_n else all_passers_mode),
         completed_only=True, seed_previous=seed_previous, return_detail=True)
 
     pool_inputs = _pool_input_provenance(spec)
@@ -138,16 +142,27 @@ def persist_screen_run(
     else:
         pd.DataFrame(columns=["date", "symbol"]).to_csv(seed_path, index=False)
 
-    # Wide bool table: an explicit all-False row on an empty rebalance resets
-    # asof membership downstream instead of carrying the prior basket forward.
+    # Wide bool table: reindex onto the FULL rebalance calendar so an
+    # intermediate empty month survives as an explicit all-False row and
+    # resets asof membership downstream instead of carrying the prior basket.
     from qf_factor.framework.selection.pit_tables import pit_universe_wide
-    wide = pit_universe_wide(schedule)
-    if detail.seed_date is not None and wide.empty:
-        wide = pd.DataFrame(False, index=[detail.seed_date],
-                            columns=pd.Index([], name="symbol"))
+    cal_dates = pd.DatetimeIndex(detail.rebalances["date"])
+    wide = pit_universe_wide(schedule).reindex(
+        cal_dates, fill_value=False).astype(bool)
+    if not wide.index.equals(cal_dates):
+        raise AssertionError("wide screen index does not match rebalance calendar")
     wide.index.name = "date"
     wide_path = out / "universe_wide.csv"
     wide.to_csv(wide_path)
+
+    screen_semantics = "capped" if apply_top_n else all_passers_mode
+    if all_passers_mode == "filter_only" and not apply_top_n and spec.rank:
+        detail.warnings.append(
+            "filter_only all-passers: membership includes filter passers even "
+            "when the preset rank score is NaN (factor-independent pool)")
+    detail.warnings.append(
+        "current preset YAML and static store metadata applied across history: "
+        "the screen definition itself is a retrospective snapshot")
 
     manifest = {
         "preset": spec.name,
@@ -158,6 +173,7 @@ def persist_screen_run(
                    "end": str(pd.Timestamp(end).date())},
         "freq": freq,
         "apply_top_n": apply_top_n,
+        "screen_semantics": screen_semantics,
         "seed_previous": seed_previous,
         "schedule_detail": detail.to_manifest(),
         "pool_inputs": pool_inputs,

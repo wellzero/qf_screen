@@ -195,3 +195,64 @@ def test_persist_screen_run_preserves_symbols_and_provenance(engine, spec, tmp_p
     assert list(seed.columns) == ["date", "symbol"]
     if not seed.empty:
         assert all(len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") for s in seed["symbol"])
+
+
+def test_persisted_screen_keeps_intermediate_empty_month(engine, spec, tmp_path, monkeypatch):
+    """An intermediate zero-member month must survive as an all-False row in
+    universe_wide.csv and reset asof eligibility on the exact execution date."""
+    from qf_factor.framework.context import asof_bool
+    from qf_screen.screen_run import persist_screen_run
+
+    cal = engine.panel.calendar
+    feb_end = cal[(cal.year == 2026) & (cal.month == 2)][-1]
+    feb_decision = cal[cal.get_loc(feb_end) - 1]
+    orig_eval = ScreenEngine._evaluate
+
+    def empty_feb(self, spec, pos, filters, ranker):
+        mask, rule_masks, scores, unknown = orig_eval(
+            self, spec, pos, filters, ranker)
+        if cal[pos] == feb_decision:
+            mask = np.zeros_like(mask)
+        return mask, rule_masks, scores, unknown
+
+    import numpy as np
+    monkeypatch.setattr(ScreenEngine, "_evaluate", empty_feb)
+    out = tmp_path / "empty_run"
+    persist_screen_run("bianchen_contrarian_washout", out,
+                       start="2026-01-01", end="2026-04-30", freq="M",
+                       store=engine.store)
+    wide = pd.read_csv(out / "universe_wide.csv", index_col=0).astype(bool)
+    cal_df = pd.read_csv(out / "calendar.csv")
+    wide.index = pd.to_datetime(wide.index)
+    assert list(wide.index) == list(pd.to_datetime(cal_df["date"]))
+    feb_row = wide.loc[feb_end]
+    assert len(feb_row) > 0 and not feb_row.any()
+    jan_members = wide.loc[pd.Timestamp("2026-01-30")]
+    assert jan_members.any()
+    # on the first session after the empty Feb snapshot, nobody is eligible
+    assert not asof_bool(wide, jan_members[jan_members].index[0],
+                         pd.Timestamp("2026-03-02"), default=False)
+
+
+def test_filter_only_vs_rankable_all_passers(engine):
+    """A filter passer with a missing preset-rank score is included by
+    filter_only (factor-independent pool) and excluded by rankable."""
+    roe_ranked = ScreenSpec(
+        name="roe_rank", filters=[{"name": "all", "expr": "close_raw > 0"}],
+        rank=[{"expr": "pct_rank(roe)", "weight": 1.0}], top_n=None,
+        universe=UniverseSpec(boards=("all",)))
+    start = str(engine.panel.calendar[250].date())
+    end = str(engine.panel.calendar[255].date())
+    f_only, _, f_det = engine.schedule(
+        roe_ranked, start=start, end=end, apply_top_n=False,
+        universe_mode="filter_only", return_detail=True)
+    ranked, _, r_det = engine.schedule(
+        roe_ranked, start=start, end=end, apply_top_n=False,
+        universe_mode="rankable", return_detail=True)
+    assert "SH600003" in set(f_only["symbol"])      # ak-only: roe is NaN
+    assert "SH600003" not in set(ranked["symbol"])
+    assert f_det.universe_mode == "filter_only"
+    assert r_det.universe_mode == "rankable"
+    # legacy default without universe_mode remains rankable
+    legacy, _ = engine.schedule(roe_ranked, start=start, end=end, apply_top_n=False)
+    assert "SH600003" not in set(legacy["symbol"])

@@ -705,7 +705,8 @@ class ScreenEngine:
     def schedule(self, spec: ScreenSpec, start=None, end=None, freq: str = None,
                  out_path: Optional[str] = None, apply_top_n: bool = True,
                  *, completed_only: bool = False, seed_previous: bool = False,
-                 return_detail: bool = False):
+                 return_detail: bool = False,
+                 universe_mode: Optional[str] = None):
         """The causal PIT schedule: membership at ``t`` from data strictly
         before ``t`` (row ``t-1`` of every feature table).
 
@@ -732,8 +733,20 @@ class ScreenEngine:
         inherits membership; ``return_detail`` returns a third
         :class:`~qf_screen.schedule.ScheduleDetail` carrying every rebalance
         date (including zero-member snapshots), the seed date, and non-PIT
-        warnings.
+        warnings.  ``universe_mode`` disambiguates ``apply_top_n=False``:
+        ``"rankable"`` (the legacy default) still requires a finite preset
+        rank score; ``"filter_only"`` keeps every filter passer regardless
+        of the preset's rank score, giving a factor-independent pool.
         """
+        if universe_mode is not None:
+            if apply_top_n or universe_mode not in ("filter_only", "rankable"):
+                raise ValueError(
+                    "universe_mode must be 'filter_only' or 'rankable' with "
+                    f"apply_top_n=False, got {universe_mode!r} / {apply_top_n}")
+        if apply_top_n:
+            universe_mode = "capped"
+        elif universe_mode is None:
+            universe_mode = "rankable"
         from qf_screen.schedule import (
             ScheduleDetail, completed_period_end_positions)
         calendar = self.panel.calendar
@@ -781,9 +794,11 @@ class ScreenEngine:
             date = calendar[pos]
             if return_detail and seed_previous and pos < lo and seed_date is None:
                 seed_date = date
-            members = self._rank_members(eff_spec, mask,
-                                          scores if ranker is not None else None,
-                                          self.panel.symbols, industry)
+            members = self._rank_members(
+                eff_spec, mask,
+                None if universe_mode == "filter_only"
+                else (scores if ranker is not None else None),
+                self.panel.symbols, industry)
             if return_detail:
                 n_scored = int((mask & np.isfinite(scores)).sum()) \
                     if scores is not None else int(mask.sum())
@@ -834,6 +849,7 @@ class ScreenEngine:
                 "n_members", "is_empty", "is_seed"]),
             seed_date=seed_date,
             warnings=warnings,
+            universe_mode=universe_mode,
         )
         return schedule, funnel, detail
 
