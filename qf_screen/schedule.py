@@ -23,6 +23,7 @@ class ScheduleDetail:
     warnings: List[str] = field(default_factory=list)
     pool_inputs: List[dict] = field(default_factory=list)
     universe_mode: str = "capped"
+    member_scores: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     def to_manifest(self) -> dict:
         return {

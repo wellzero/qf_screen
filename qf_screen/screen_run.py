@@ -155,6 +155,13 @@ def persist_screen_run(
     wide_path = out / "universe_wide.csv"
     wide.to_csv(wide_path)
 
+    # exact preset composite scores at each screen snapshot (frozen until the
+    # next rebalance) for the frozen-screen-rank baseline
+    scores_path = out / "member_scores.csv"
+    detail.member_scores.assign(
+        date=pd.to_datetime(detail.member_scores["date"]).dt.strftime("%Y-%m-%d")
+    ).to_csv(scores_path, index=False)
+
     screen_semantics = "capped" if apply_top_n else all_passers_mode
     if all_passers_mode == "filter_only" and not apply_top_n and spec.rank:
         detail.warnings.append(
@@ -187,6 +194,7 @@ def persist_screen_run(
             "calendar": cal_path.name,
             "seed": seed_path.name,
             "universe_wide": wide_path.name,
+            "member_scores": scores_path.name,
             "funnel": "funnel.csv",
         },
     }

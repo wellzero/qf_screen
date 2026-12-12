@@ -784,6 +784,7 @@ class ScreenEngine:
             else None
 
         rows: List[Dict] = []
+        score_rows: List[Dict] = []
         funnel_sum: Dict[str, List[float]] = {}
         rebal_rows: List[Dict] = []
         seed_date: Optional[pd.Timestamp] = None
@@ -813,6 +814,11 @@ class ScreenEngine:
                 })
             for symbol in members:
                 rows.append({"date": date, "symbol": symbol})
+                if return_detail and ranker is not None and scores is not None:
+                    score_rows.append({
+                        "date": date, "symbol": symbol,
+                        "score": float(scores[self.panel.symbols.get_loc(symbol)]),
+                    })
             for name, passed in rule_masks.items():
                 tally = funnel_sum.setdefault(name, [0.0, 0.0, 0.0])
                 tally[0] += int(passed.sum())
@@ -850,6 +856,7 @@ class ScreenEngine:
             seed_date=seed_date,
             warnings=warnings,
             universe_mode=universe_mode,
+            member_scores=pd.DataFrame(score_rows, columns=["date", "symbol", "score"]),
         )
         return schedule, funnel, detail
 

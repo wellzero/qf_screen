@@ -256,3 +256,28 @@ def test_filter_only_vs_rankable_all_passers(engine):
     # legacy default without universe_mode remains rankable
     legacy, _ = engine.schedule(roe_ranked, start=start, end=end, apply_top_n=False)
     assert "SH600003" not in set(legacy["symbol"])
+
+
+def test_member_scores_match_frozen_snapshot(engine, spec, tmp_path):
+    from qf_screen.screen_run import persist_screen_run
+
+    out = tmp_path / "scored_run"
+    persist_screen_run("bianchen_contrarian_washout", out,
+                       start="2026-01-01", end="2026-04-30", freq="M",
+                       store=engine.store)
+    # bianchen legs are absent in the synthetic store -> falls back to no rank?
+    # instead test directly with a synthetic preset spec via engine.schedule
+    _, _, detail = engine.schedule(
+        spec, start="2026-01-01", end="2026-04-30", freq="M",
+        apply_top_n=False,
+        completed_only=True, seed_previous=True, return_detail=True)
+    ms = detail.member_scores
+    assert not ms.empty
+    for day, group in ms.groupby("date"):
+        dec = engine.panel.calendar[engine.panel.calendar.get_loc(day) - 1]
+        snap = engine.run(ScreenSpec(
+            name=spec.name, filters=spec.filters, rank=spec.rank,
+            top_n=None, universe=spec.universe), asof=dec)
+        assert set(group["symbol"]) == set(snap.members)
+        for _, row in group.iterrows():
+            assert row["score"] == pytest.approx(float(snap.scores[row["symbol"]]))
