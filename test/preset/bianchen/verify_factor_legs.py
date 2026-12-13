@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 AGENT_REPO = REPO.parent / "qf_agent"
 POOL_DIR = Path(os.environ.get("QF_BIANCHEN_POOL_DIR")
-                or REPO.parent / "qf_factor_pool" / "screen" / "bianchen")
+                or REPO.parent / "qf_pool" / "screen" / "bianchen")
 PRESET_DIR = REPO / "qf_screen" / "presets" / "bianchen"
 RECORD = HERE / "leg_verification.json"
 

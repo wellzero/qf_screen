@@ -21,7 +21,7 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 POOL_DIR = Path(os.environ.get("QF_BIANCHEN_POOL_DIR")
-                or REPO.parent / "qf_factor_pool" / "screen" / "bianchen")
+                or REPO.parent / "qf_pool" / "screen" / "bianchen")
 
 from qf_screen.data.factor_bridge import _load_pool_long  # noqa: E402
 

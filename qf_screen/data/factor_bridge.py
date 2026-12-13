@@ -14,7 +14,7 @@ fingerprinted disk cache the alt features use:
 * in the DSL: ``rank(factor("Alpha101", "alpha001"))`` or
   ``factor_Alpha101__alpha001 > 0.1``;
 * POOL SOURCE first: when the consolidated family csv exists under
-  ``$QF_SCREEN_POOL_FACTORS`` (default: the ``qf_factor_pool/screen``
+  ``$QF_SCREEN_POOL_FACTORS`` (default: the ``qf_pool/screen``
   sibling of this checkout) as ``screen/<family_dir>/<Family>.csv`` --
   one long ``symbol,date,<cols>`` file per family, the layout
   ``qf_agent``'s distill lanes write -- the bridge reads THAT (one
@@ -72,7 +72,7 @@ def providers() -> Tuple[str, ...]:
 #: holding one ``<family_dir>/<Family>.csv`` long file per family --
 #: what qf_agent's distill lanes write and what its screen_research
 #: lane pins to the machine's pool root).  Unset -> the
-#: ``qf_factor_pool/screen`` sibling of this checkout, when present.
+#: ``qf_pool/screen`` sibling of this checkout, when present.
 _POOL_ENV = "QF_SCREEN_POOL_FACTORS"
 
 
@@ -82,7 +82,7 @@ def pool_screen_root() -> Optional[Path]:
     if raw:
         p = Path(raw)
         return p if p.is_dir() else None
-    sibling = Path(__file__).resolve().parents[3] / "qf_factor_pool" / "screen"
+    sibling = Path(__file__).resolve().parents[3] / "qf_pool" / "screen"
     return sibling if sibling.is_dir() else None
 
 

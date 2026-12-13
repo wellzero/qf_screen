@@ -5,7 +5,7 @@ description: >
   doctrine — c1: Sub(Rank(Mean($pe,60)), Rank(Mean($pb,60))), c2: the
   size-neutral RegNeut of the same — computed over the PIT cn top-500
   panel and served through the pool factor bridge
-  (qf_factor_pool/screen/bianchen/Bianchen.csv). Filters stay deliberately
+  (qf_pool/screen/bianchen/Bianchen.csv). Filters stay deliberately
   minimal (hygiene + liquidity + factor coverage) so the MINED FACTOR is
   the selection: top_n names by c1 with the size-neutral c2 at half
   weight. Higher factor value = cheaper (high $pe rank, low $pb rank per

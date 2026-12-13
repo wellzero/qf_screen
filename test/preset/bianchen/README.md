@@ -3,7 +3,7 @@
 Verification harness for the hand-designed 边城浪子1986 preset family
 (`qf_screen/presets/bianchen/bianchen_*.yaml`) and the distilled factor
 columns it ranks on (`factor_Bianchen__<column>`, served from the
-qf_factor_pool consolidated csv through the factor bridge's pool source).
+qf_pool consolidated csv through the factor bridge's pool source).
 
 ## Files
 
@@ -28,6 +28,6 @@ python test/preset/bianchen/verify_factor_legs.py
 python test/preset/bianchen/verify_pool_serving.py dualCheapC1 quietC1
 ```
 
-Pool location defaults to the `qf_factor_pool/screen/bianchen` sibling
+Pool location defaults to the `qf_pool/screen/bianchen` sibling
 of this checkout; override with `QF_BIANCHEN_POOL_DIR`.  Both
 standalone scripts skip cleanly when the pool family is absent.
