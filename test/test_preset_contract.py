@@ -106,6 +106,107 @@ def test_safe_slug_sanitizes_and_rejects():
             safe_preset_slug(bad)
 
 
+def test_output_slug_is_collision_safe(tmp_path):
+    """Two valid presets whose spec names normalize to the SAME slug
+    (truncation, or characters sanitization erases) get DIFFERENT output
+    slugs: the sanitized slug plus 8 hex of the YAML sha256."""
+    from qf_screen.presets import preset_output_slug
+
+    long_a = "x" * 100 + "a"
+    long_b = "x" * 100 + "b"
+    slug_a = safe_preset_slug(long_a)
+    slug_b = safe_preset_slug(long_b)
+    assert slug_a == slug_b == "x" * 64          # the collision itself
+    out_a = preset_output_slug(slug_a, "aa" * 32)
+    out_b = preset_output_slug(slug_b, "bb" * 32)
+    assert out_a != out_b
+    assert out_a == "x" * 55 + "-aaaaaaaa"
+    assert len(out_a) <= 64
+    # sanitized-character collisions separate the same way
+    assert safe_preset_slug("my screen") == safe_preset_slug("my:screen")
+    assert preset_output_slug("my_screen", "11" * 32) \
+        != preset_output_slug("my_screen", "22" * 32)
+    # and the resolved record carries it, deterministically per content
+    user_dir = tmp_path / "presets"
+    file_a = _write_user_preset(user_dir, long_a)
+    _write_user_preset(user_dir, long_b)
+    import os
+    old = os.environ.get("QF_SCREEN_PRESETS_DIR")
+    os.environ["QF_SCREEN_PRESETS_DIR"] = str(user_dir)
+    try:
+        rec_a = resolve_preset(long_a)
+        rec_path = resolve_preset(str(file_a))   # same file, by path
+        rec_b = resolve_preset(long_b)
+        assert rec_a["slug"] == rec_b["slug"]            # raw slugs collide
+        assert rec_a["output_slug"] != rec_b["output_slug"]
+        assert rec_a["output_slug"] == rec_path["output_slug"]
+        assert rec_a["output_slug"].endswith("-" + rec_a["sha256"][:8])
+        # editing the preset moves the default output dir (content identity)
+        file_a.write_text(file_a.read_text(encoding="utf-8") + "# edited\n",
+                          encoding="utf-8")
+        assert resolve_preset(long_a)["output_slug"] != rec_a["output_slug"]
+    finally:
+        if old is None:
+            del os.environ["QF_SCREEN_PRESETS_DIR"]
+        else:
+            os.environ["QF_SCREEN_PRESETS_DIR"] = old
+
+
+def test_resolve_record_carries_rank_flag(tmp_path):
+    user_dir = tmp_path / "presets"
+    _write_user_preset(user_dir, "contract_flag_norank")
+    (user_dir / "contract_flag_ranked.yaml").write_text(
+        USER_PRESET.format(name="contract_flag_ranked", exclude_st=True)
+        + "rank:\n  - {expr: \"pct_rank(pe_ttm)\", weight: 1.0}\n",
+        encoding="utf-8")
+    import os
+    old = os.environ.get("QF_SCREEN_PRESETS_DIR")
+    os.environ["QF_SCREEN_PRESETS_DIR"] = str(user_dir)
+    try:
+        assert resolve_preset("contract_flag_norank")["has_rank"] is False
+        assert resolve_preset("contract_flag_ranked")["has_rank"] is True
+    finally:
+        if old is None:
+            del os.environ["QF_SCREEN_PRESETS_DIR"]
+        else:
+            os.environ["QF_SCREEN_PRESETS_DIR"] = old
+
+
+def test_rankless_capping_shape_loads_and_is_flagged(tmp_path):
+    """A rankless preset with cap knobs is a VALID file (the interactive
+    engine's documented 'top N passers' semantics); the resolution record
+    flags it, and the rejection lives downstream — capped PERSIST export
+    and the qf_factor runner/CLI — not at load."""
+    from qf_screen.presets import read_preset
+
+    shape = tmp_path / "cap_norank.yaml"
+    shape.write_text("name: cap_norank\nuniverse:\n  boards: [all]\n"
+                     "filters:\n  - {name: v, expr: pe_ttm > 0}\ntop_n: 5\n",
+                     encoding="utf-8")
+    doc = read_preset(shape)                 # loads fine
+    assert doc["top_n"] == 5
+    record = resolve_preset(str(shape))
+    assert record["has_rank"] is False       # ...and the record says so
+
+
+def test_verify_preset_record_detects_drift(tmp_path):
+    from qf_screen.presets import verify_preset_record
+
+    user_dir = tmp_path / "presets"
+    path = _write_user_preset(user_dir, "contract_drift")
+    record = resolve_preset(str(path))
+    assert verify_preset_record(record) is record      # unchanged verifies
+    path.write_text(path.read_text(encoding="utf-8") + "# drift\n",
+                    encoding="utf-8")
+    with pytest.raises(PresetError, match="changed since it was resolved"):
+        verify_preset_record(record)
+    path.unlink()
+    with pytest.raises(PresetError, match="no longer exists"):
+        verify_preset_record(record)
+    with pytest.raises(PresetError, match="no pinned path"):
+        verify_preset_record({"requested": "x"})
+
+
 # ------------------------------------------------- persist-layer contract
 @pytest.fixture(scope="module")
 def engine(store_dir):
@@ -187,6 +288,62 @@ def test_persist_capped_top_n_and_user_symbols(engine, tmp_path, monkeypatch):
     # multi-rank member scores exist and are finite
     scores = pd.read_csv(out / "member_scores.csv")
     assert scores["score"].notna().any()
+
+
+def test_persist_honors_pinned_record(engine, tmp_path, monkeypatch):
+    """A record resolved at preflight flows through the screen export
+    unchanged: with ``preset_record=`` given, the raw preset string is
+    never re-resolved (a registry change mid-run cannot swap the screen)."""
+    from qf_screen.screen_run import persist_screen_run
+
+    user_dir = tmp_path / "presets"
+    _write_user_preset(user_dir, "contract_pinned")
+    monkeypatch.setenv("QF_SCREEN_PRESETS_DIR", str(user_dir))
+    record = resolve_preset("contract_pinned")
+
+    def _boom(name):        # any re-resolution mid-run fails the test
+        raise AssertionError(f"preset {name!r} was re-resolved mid-run")
+
+    import qf_screen.presets as presets_mod
+    monkeypatch.setattr(presets_mod, "resolve_preset", _boom)
+    manifest = persist_screen_run(
+        "contract_pinned", tmp_path / "pinned", start="2026-03-01",
+        end="2026-06-30", freq="M", store=engine.store,
+        preset_record=record)["manifest"]
+    assert manifest["preset_record"] == record
+    # a drifted pinned record is rejected, not silently rebuilt
+    drifted = dict(record, sha256="ff" * 32)
+    with pytest.raises(Exception, match="no longer valid|changed since"):
+        persist_screen_run(
+            "contract_pinned", tmp_path / "drifted", start="2026-03-01",
+            end="2026-06-30", freq="M", store=engine.store,
+            preset_record=drifted)
+
+
+def test_persist_rejects_rankless_capped_export(engine, tmp_path, monkeypatch):
+    """The persisted screen (a research artifact) refuses capped export of
+    a rankless preset with cap knobs — raw-order truncation is not a cap
+    policy.  Uncapped all-passers export of the same preset stays legal,
+    and the interactive engine (run/validate/compare) keeps its
+    documented rankless top-N-passers semantics."""
+    from qf_screen.screen_run import persist_screen_run
+
+    user_dir = tmp_path / "presets"
+    user_dir.mkdir(parents=True, exist_ok=True)
+    (user_dir / "contract_capnorank.yaml").write_text(
+        "name: contract_capnorank\nuniverse:\n  boards: [all]\nfilters:\n"
+        "  - {name: v, expr: pe_ttm > 0}\ntop_n: 3\n", encoding="utf-8")
+    monkeypatch.setenv("QF_SCREEN_PRESETS_DIR", str(user_dir))
+    with pytest.raises(ValueError, match="no rank block"):
+        persist_screen_run(
+            "contract_capnorank", tmp_path / "rejected", start="2026-03-01",
+            end="2026-06-30", freq="M", apply_top_n=True, store=engine.store)
+    # all-passers export of the same rankless preset is a valid run
+    persist_screen_run(
+        "contract_capnorank", tmp_path / "passers", start="2026-03-01",
+        end="2026-06-30", freq="M", apply_top_n=False,
+        all_passers_mode="filter_only", store=engine.store)
+    assert (tmp_path / "passers" / "manifest.json").is_file()
 
 
 def test_strict_st_clone_noop_vs_changed(engine, tmp_path, monkeypatch):

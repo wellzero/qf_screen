@@ -96,8 +96,16 @@ def persist_screen_run(
     use_cache: bool = True,
     store: Optional[CNDataStore] = None,
     st_policy: str = "preset",
+    preset_record: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build (or reuse ``store``) and persist the causal PIT screen schedule.
+
+    ``preset_record`` pins the resolution: pass a record from
+    :func:`qf_screen.presets.resolve_preset` (as the runner does from its
+    CLI preflight) and it is VERIFIED against the file on disk
+    (:func:`qf_screen.presets.verify_preset_record`) and used directly —
+    the raw preset string is never re-resolved mid-run.  Without it the
+    preset is resolved here, once.
 
     ``st_policy`` selects the ST/*ST universe treatment:
 
@@ -113,11 +121,25 @@ def persist_screen_run(
         raise ValueError("st_policy must be 'preset' or 'strict_causal'")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    from qf_screen.presets import resolve_preset
-    preset_record = resolve_preset(preset)
+    from qf_screen.presets import resolve_preset, verify_preset_record
+    if preset_record is not None:
+        preset_record = verify_preset_record(preset_record)
+    else:
+        preset_record = resolve_preset(preset)
     yaml_path = Path(str(preset_record["path"]))
     yaml_sha = str(preset_record["sha256"])
     spec = ScreenSpec.from_yaml(str(yaml_path))
+    # a persisted screen is a RESEARCH artifact: capped export of a
+    # rankless preset would truncate raw symbol order (the store's
+    # order), not a deterministic cap policy — fail closed before any
+    # expensive store build.  (The interactive engine's run()/validate()
+    # keep their documented rankless "top N passers" semantics.)
+    if apply_top_n and not spec.rank and (spec.top_n or spec.max_per_industry):
+        raise ValueError(
+            f"preset {spec.name!r} has no rank block: capped export "
+            "(apply_top_n with top_n/max_per_industry) is not meaningful "
+            "without one — truncation would follow raw symbol order, not a "
+            "deterministic cap policy")
     # a causal ST clone is a no-op when the preset already runs the band
     # detector without the name-snapshot exclusion — say so, never imply a
     # second variant where the semantics did not change

@@ -206,6 +206,53 @@ def _yaml_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+#: how many hex characters of the YAML SHA-256 ride along in an output slug
+_OUTPUT_SUFFIX_LEN = 8
+
+
+def preset_output_slug(slug: str, sha256: str) -> str:
+    """A collision-safe output slug: the sanitized spec-name slug plus a
+    short content-identity suffix.
+
+    :func:`safe_preset_slug` sanitizes and truncates to 64 characters, so
+    two valid presets whose names differ only beyond the cut — or only in
+    characters sanitization erases — normalize to the SAME slug and would
+    silently share a default output directory.  Appending the first
+    ``_OUTPUT_SUFFIX_LEN`` hex of the YAML SHA-256 makes the slug unique
+    per preset content (an edited preset intentionally moves to a fresh
+    default directory) while staying deterministic and filesystem-safe.
+    """
+    base = str(slug)[:64 - (_OUTPUT_SUFFIX_LEN + 1)]
+    return f"{base}-{str(sha256)[:_OUTPUT_SUFFIX_LEN]}"
+
+
+def verify_preset_record(record: Dict[str, object]) -> Dict[str, object]:
+    """Fail closed unless ``record`` still describes its file on disk.
+
+    A resolved record may be pinned from preflight through execution; the
+    preset file must not change in between.  Re-hashes ``record["path"]``
+    and compares against ``record["sha256"]``.  This NEVER re-resolves the
+    requested string: the registry may have moved on by the time a pinned
+    record is used — the run must describe the file preflight resolved,
+    and that file must still be there, unchanged.
+    """
+    path = record.get("path")
+    sha = record.get("sha256")
+    if not path or not sha:
+        raise PresetError(
+            f"preset record has no pinned path/sha256 to verify: {record!r}")
+    file_path = Path(str(path))
+    if not file_path.is_file():
+        raise PresetError(f"pinned preset file no longer exists: {file_path}")
+    found = _yaml_sha256(file_path)
+    if found != str(sha):
+        raise PresetError(
+            f"pinned preset file changed since it was resolved: {file_path} "
+            f"was sha256 {str(sha)[:12]}.., is now {found[:12]}.. — re-run "
+            "preflight so the run describes the file that is actually there")
+    return record
+
+
 def resolve_preset(name_or_path: str) -> Dict[str, object]:
     """THE single preset-resolution boundary for downstream runners.
 
@@ -218,13 +265,17 @@ def resolve_preset(name_or_path: str) -> Dict[str, object]:
          "path": <resolved absolute file path>,
          "spec_name": <the loaded ScreenSpec's own name>,
          "sha256": <SHA-256 of the YAML file>,
-         "slug": <safe filesystem slug derived from the spec name>}
+         "slug": <safe filesystem slug derived from the spec name>,
+         "output_slug": <collision-safe slug: slug + content suffix>,
+         "has_rank": <whether the spec carries a rank block>}
 
-    The spec is loaded through :meth:`ScreenSpec.from_yaml` here, so an
-    invalid preset fails at resolution time — before any expensive work.
-    Callers persist this record verbatim and compare preset identity by
-    ``sha256`` (falling back to ``spec_name`` for pre-contract exports),
-    never by the raw requested string.
+    The spec is loaded from the RESOLVED path — never re-resolved from
+    the raw requested string — so an invalid preset fails at resolution
+    time, before any expensive work.  Callers persist this record
+    verbatim, compare preset identity by ``sha256`` (falling back to
+    ``spec_name`` for pre-contract exports), derive output directories
+    from ``output_slug``, and check a record pinned earlier in the same
+    run with :func:`verify_preset_record` before using it.
     """
     requested = str(name_or_path)
     candidate = Path(requested)
@@ -244,14 +295,18 @@ def resolve_preset(name_or_path: str) -> Dict[str, object]:
                 f"{', '.join(sorted(set(user_preset_files()) - set(built_in_presets()))) or 'none'}; "
                 "or pass a path to a *.yaml file)")
     from qf_screen.engine import ScreenSpec
-    spec = ScreenSpec.from_yaml(requested)
+    spec = ScreenSpec.from_yaml(str(path))
+    sha = _yaml_sha256(path)
+    slug = safe_preset_slug(spec.name or path.stem)
     return {
         "requested": requested,
         "kind": kind,
         "path": str(path.resolve()),
         "spec_name": spec.name,
-        "sha256": _yaml_sha256(path),
-        "slug": safe_preset_slug(spec.name or path.stem),
+        "sha256": sha,
+        "slug": slug,
+        "output_slug": preset_output_slug(slug, sha),
+        "has_rank": bool(spec.rank),
     }
 
 
@@ -534,6 +589,6 @@ def init_preset(name: str, base: Optional[str] = None, out=None, force: bool = F
 
 __all__ = ["PRESET_DIR", "REQUIRED_HYGIENE", "USER_PRESETS_ENV", "PresetError",
            "built_in_presets", "init_preset", "list_presets", "load_preset", "preset_origin",
-           "preset_path", "preset_text", "read_preset", "resolve_preset",
-           "safe_preset_slug", "user_preset_dir", "user_preset_files",
-           "validate_filters"]
+           "preset_output_slug", "preset_path", "preset_text", "read_preset",
+           "resolve_preset", "safe_preset_slug", "user_preset_dir", "user_preset_files",
+           "validate_filters", "verify_preset_record"]
