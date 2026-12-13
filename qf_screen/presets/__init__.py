@@ -178,6 +178,83 @@ def preset_path(name_or_path: str) -> Path:
         "or pass a path to a *.yaml file)")
 
 
+# ------------------------------------------------------- preset resolution
+def safe_preset_slug(name: str) -> str:
+    """A filesystem-safe slug for output directories derived from a preset.
+
+    Letters, digits, ``_``, ``-`` and ``.`` pass through; anything else
+    (spaces, slashes, shell metacharacters, non-ASCII) becomes ``_``.  A
+    slug that is empty, ``.`` or ``..`` — or that still contains a path
+    separator — is rejected, so a preset name can never escape or nest
+    its output directory.
+    """
+    raw = str(name).strip()
+    slug = re.sub(r"[^A-Za-z0-9_.-]", "_", raw)
+    if (not slug or slug in (".", "..") or "/" in slug or "\\" in slug
+            or not re.search(r"[A-Za-z0-9]", slug)):
+        raise PresetError(
+            f"preset name {name!r} has no safe output slug (got {slug!r})")
+    return slug[:64]
+
+
+def _yaml_sha256(path: Path) -> str:
+    import hashlib
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def resolve_preset(name_or_path: str) -> Dict[str, object]:
+    """THE single preset-resolution boundary for downstream runners.
+
+    Resolves ``name_or_path`` (a built-in name, a user-preset name, a user
+    file overriding a built-in, or a direct path to a ``*.yaml`` file) and
+    returns one record::
+
+        {"requested": <str as typed>,
+         "kind": "built-in" | "user" | "override" | "path",
+         "path": <resolved absolute file path>,
+         "spec_name": <the loaded ScreenSpec's own name>,
+         "sha256": <SHA-256 of the YAML file>,
+         "slug": <safe filesystem slug derived from the spec name>}
+
+    The spec is loaded through :meth:`ScreenSpec.from_yaml` here, so an
+    invalid preset fails at resolution time — before any expensive work.
+    Callers persist this record verbatim and compare preset identity by
+    ``sha256`` (falling back to ``spec_name`` for pre-contract exports),
+    never by the raw requested string.
+    """
+    requested = str(name_or_path)
+    candidate = Path(requested)
+    if candidate.suffix.lower() in _SUFFIXES and candidate.exists():
+        kind, path = "path", candidate
+    else:
+        origin = preset_origin(requested)
+        if origin is not None:
+            kind, path = str(origin["kind"]), Path(origin["path"])
+        elif candidate.exists():          # same fallback preset_path uses
+            kind, path = "path", candidate
+        else:
+            raise PresetError(
+                f"preset {requested!r} not found (built-ins: "
+                f"{', '.join(built_in_presets())}; user presets in "
+                f"{user_preset_dir()}: "
+                f"{', '.join(sorted(set(user_preset_files()) - set(built_in_presets()))) or 'none'}; "
+                "or pass a path to a *.yaml file)")
+    from qf_screen.engine import ScreenSpec
+    spec = ScreenSpec.from_yaml(requested)
+    return {
+        "requested": requested,
+        "kind": kind,
+        "path": str(path.resolve()),
+        "spec_name": spec.name,
+        "sha256": _yaml_sha256(path),
+        "slug": safe_preset_slug(spec.name or path.stem),
+    }
+
+
 # -------------------------------------------------------------- loading
 def read_preset(path) -> Dict:
     """The preset file as written: parsed and validated, but with no
@@ -457,5 +534,6 @@ def init_preset(name: str, base: Optional[str] = None, out=None, force: bool = F
 
 __all__ = ["PRESET_DIR", "REQUIRED_HYGIENE", "USER_PRESETS_ENV", "PresetError",
            "built_in_presets", "init_preset", "list_presets", "load_preset", "preset_origin",
-           "preset_path", "preset_text", "read_preset", "user_preset_dir",
-           "user_preset_files", "validate_filters"]
+           "preset_path", "preset_text", "read_preset", "resolve_preset",
+           "safe_preset_slug", "user_preset_dir", "user_preset_files",
+           "validate_filters"]

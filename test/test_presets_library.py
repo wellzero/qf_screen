@@ -71,13 +71,24 @@ FAMILIES = {
         "undervalued_tailwind", "davis_double_play", "left_side_accumulation",
         "capital_inflection_value",
     },
+    # the distilled bianchen doctrine screens (2026-12)
+    "bianchen": {
+        "bianchen_base_breakout", "bianchen_contrarian_washout",
+        "bianchen_distilled_contrarian", "bianchen_distilled_core",
+        "bianchen_distilled_liquidity", "bianchen_four_winners",
+        "bianchen_growth_to_value", "bianchen_mined_valgrav",
+        "bianchen_momentum_trend", "bianchen_neglect_quiet",
+        "bianchen_quality_compounder", "bianchen_smallcap_doublelow",
+        "bianchen_staged_dip", "bianchen_tailwind_rotation",
+        "bianchen_valuation_gravity", "bianchen_value_anchor",
+    },
 }
 CATALOG = {name for names in FAMILIES.values() for name in names}
 
 
-def test_the_catalog_is_exactly_the_54_named_presets():
+def test_the_catalog_is_exactly_the_named_presets():
     assert set(built_in_presets()) == CATALOG
-    assert len(CATALOG) == 54
+    assert len(CATALOG) == 70
 
 
 def test_similar_screens_share_a_family_folder():
@@ -85,7 +96,7 @@ def test_similar_screens_share_a_family_folder():
     catalog names -- ``value_income/value_dividend.yaml``, not a loose
     ``value_dividend.yaml`` next to ``__init__.py``.  The folder only groups
     similar screens (a preset is named by its file stem and ``preset_path``
-    resolves the name), so this pin is what keeps the 54 from drifting back
+    resolves the name), so this pin is what keeps the catalog from drifting back
     into one flat pile."""
     for family, names in FAMILIES.items():
         assert names, family

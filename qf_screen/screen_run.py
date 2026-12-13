@@ -24,7 +24,6 @@ import pandas as pd
 
 from qf_screen.data import CNDataStore
 from qf_screen.engine import ScreenEngine, ScreenSpec
-from qf_screen.presets import preset_path
 from qf_screen.schedule import preset_spec_dict
 
 logger = logging.getLogger(__name__)
@@ -114,10 +113,19 @@ def persist_screen_run(
         raise ValueError("st_policy must be 'preset' or 'strict_causal'")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    yaml_path = preset_path(preset)
-    yaml_sha = _sha256_file(yaml_path)
-    spec = ScreenSpec.from_yaml(preset)
+    from qf_screen.presets import resolve_preset
+    preset_record = resolve_preset(preset)
+    yaml_path = Path(str(preset_record["path"]))
+    yaml_sha = str(preset_record["sha256"])
+    spec = ScreenSpec.from_yaml(str(yaml_path))
+    # a causal ST clone is a no-op when the preset already runs the band
+    # detector without the name-snapshot exclusion — say so, never imply a
+    # second variant where the semantics did not change
+    clone_effect = "not_requested"
     if st_policy == "strict_causal":
+        clone_effect = ("no_op"
+                        if (not spec.universe.exclude_st
+                            and spec.universe.st_band) else "changed")
         spec = replace(spec, universe=replace(
             spec.universe, exclude_st=False, st_band=True))
     if store is None:
@@ -205,6 +213,7 @@ def persist_screen_run(
         "st_mode": ("strict_causal_band_detector" if spec.universe.st_band
                     else "retrospective_snapshot"),
         "requested_st_policy": st_policy,
+        "clone_effect": clone_effect,
         "exclude_st": bool(spec.universe.exclude_st),
         "st_band": bool(spec.universe.st_band),
         "note": ("historical ST exclusion via the qf_factor main-board "
@@ -216,6 +225,7 @@ def persist_screen_run(
 
     manifest = {
         "preset": spec.name,
+        "preset_record": preset_record,
         "preset_yaml": str(yaml_path),
         "preset_yaml_sha256": yaml_sha,
         "effective_spec": preset_spec_dict(spec),
