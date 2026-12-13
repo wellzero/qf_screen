@@ -1,0 +1,20 @@
+{
+  "available_at": "2026-12-13T06:18:57.936121+00:00",
+  "coverage": {},
+  "emitted_at": "2026-12-13T06:18:57.936240+00:00",
+  "generated_at": "2026-12-13T06:18:57.936110+00:00",
+  "high_water_mark": "2026-11-28",
+  "kind": "preset",
+  "path": "/home/mnt/quant_volumn/qf_project/qf_screen/qf_screen/presets/technical_momentum/momentum_trend.yaml",
+  "producer": {
+    "code_version": null,
+    "config_sha256": null,
+    "name": "qf-screen-builtins"
+  },
+  "sha256": "03571f324ee9c918987c673773d9909239808528bae34aa96b7c3fb48c526f55",
+  "signature": "d2e1d4dd6c1f1b0c86c276096d017147b9bbabfe068b7b7e8af2feadb426e596",
+  "source_window": {
+    "end": "2026-11-28",
+    "start": "2026-11-28"
+  }
+}
