@@ -58,13 +58,18 @@ class HistoryError(ValueError):
 
 def history_dir(explicit=None) -> Path:
     """Where snapshots are archived: ``DIR`` when given, else
-    ``$QF_SCREEN_HISTORY_DIR``, else ``$XDG_DATA_HOME/qf_screen/history/``
+    ``$QF_SCREEN_HISTORY_DIR``, else the per-project output home
+    ``$QF_PROJECT_OUTPUT/qf_screen/history/`` when the machine-wide
+    layout pin is set, else ``$XDG_DATA_HOME/qf_screen/history/``
     (default ``~/.local/share/qf_screen/history/``)."""
     raw = str(explicit).strip() if explicit else ""
     if not raw:
         raw = (os.environ.get(HISTORY_ENV) or "").strip()
     if raw:
         return Path(os.path.expanduser(raw))
+    project_output = (os.environ.get("QF_PROJECT_OUTPUT") or "").strip()
+    if project_output:
+        return Path(os.path.expanduser(project_output)) / "qf_screen" / "history"
     data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     return Path(data) / "qf_screen" / "history"
 

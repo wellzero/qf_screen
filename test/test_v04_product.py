@@ -1529,10 +1529,22 @@ def test_history_dir_reads_the_flag_the_variable_then_the_default(tmp_path, monk
     assert history_dir() == Path(os.environ["QF_SCREEN_HISTORY_DIR"])   # set by conftest
     assert history_dir(str(tmp_path / "x")) == tmp_path / "x"
     monkeypatch.delenv("QF_SCREEN_HISTORY_DIR")
+    monkeypatch.delenv("QF_PROJECT_OUTPUT", raising=False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     assert history_dir() == tmp_path / "xdg" / "qf_screen" / "history"
     monkeypatch.delenv("XDG_DATA_HOME")
     assert history_dir() == Path.home() / ".local" / "share" / "qf_screen" / "history"
+
+
+def test_history_dir_honors_the_project_output_pin(tmp_path, monkeypatch):
+    """$QF_PROJECT_OUTPUT (quant_free/.env via bashrc) names the output
+    home of every repo — the archive defaults to its qf_screen home,
+    between the explicit variable and the XDG fallback."""
+    from qf_screen.history import history_dir
+
+    monkeypatch.delenv("QF_SCREEN_HISTORY_DIR")
+    monkeypatch.setenv("QF_PROJECT_OUTPUT", str(tmp_path / "po"))
+    assert history_dir() == tmp_path / "po" / "qf_screen" / "history"
 
 
 def test_snapshot_archive_is_idempotent_per_date(tmp_path):
