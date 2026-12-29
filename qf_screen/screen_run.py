@@ -178,19 +178,26 @@ def persist_screen_run(
             f"no completed {freq} period-end before {start} available for seed")
 
     universe_path = out / "universe.csv"
-    schedule.assign(date=schedule["date"].dt.strftime("%Y-%m-%d")) \
+    # pd.to_datetime first: a preset whose filters pass NOTHING (e.g. a
+    # board the store does not price) yields an empty schedule/rebalances
+    # frame, whose date columns are object dtype — .dt.strftime on them
+    # raises AttributeError and masks the data verdict with a crash.
+    schedule.assign(date=pd.to_datetime(schedule["date"]).dt.strftime("%Y-%m-%d")) \
         .to_csv(universe_path, index=False)
     cal_path = out / "calendar.csv"
     detail.rebalances.assign(
-        date=detail.rebalances["date"].dt.strftime("%Y-%m-%d"),
-        decision_date=detail.rebalances["decision_date"].dt.strftime("%Y-%m-%d"),
+        date=pd.to_datetime(detail.rebalances["date"]).dt.strftime("%Y-%m-%d"),
+        decision_date=pd.to_datetime(
+            detail.rebalances["decision_date"]).dt.strftime("%Y-%m-%d"),
     ).to_csv(cal_path, index=False)
     funnel.to_csv(out / "funnel.csv", index=False)
 
     seed_path = out / "seed.csv"
     if detail.seed_date is not None:
         seed_df = schedule[schedule["date"] == detail.seed_date]
-        seed_df.assign(date=seed_df["date"].dt.strftime("%Y-%m-%d")) \
+        # same empty-frame guard: a zero-member seed snapshot selects no rows
+        seed_df.assign(
+            date=pd.to_datetime(seed_df["date"]).dt.strftime("%Y-%m-%d")) \
             .to_csv(seed_path, index=False)
     else:
         pd.DataFrame(columns=["date", "symbol"]).to_csv(seed_path, index=False)

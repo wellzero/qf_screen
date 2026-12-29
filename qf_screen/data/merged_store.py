@@ -496,7 +496,13 @@ class CNDataStore:
         (:class:`qf_screen.symbols.SymbolStore`; empty until a sync).
     fingerprint : source-file census the merged tables are keyed on
         (``None`` while the cache is off).
+    cache_hit : ``True`` when the tables came from the parquet cache,
+        ``False`` when they were merged from source, ``None`` before
+        ``_load`` ran (or with the cache off) — the warm-up preflight
+        and the loop's benchmark records read this.
     """
+
+    cache_hit: Optional[bool] = None
 
     def __init__(self, data_dir=None, market: str = "cn",
                  symbols: Optional[Sequence[str]] = None, start=None, end=None,
@@ -565,6 +571,7 @@ class CNDataStore:
     def _load(self, max_workers: int) -> None:
         t0 = time.time()
         if self.use_cache and self._read_store_cache():
+            self.cache_hit = True
             logger.info("store: %d symbols, %d sessions %s..%s FROM CACHE in %.1fs",
                         len(self.provenance), len(self.calendar),
                         self.calendar[0].date(), self.calendar[-1].date(),
@@ -607,6 +614,7 @@ class CNDataStore:
                     len(symbols), len(calendar), calendar[0], calendar[-1], time.time() - t0)
         if self.use_cache:
             self._write_store_cache(symbols)
+        self.cache_hit = False
 
     # ------------------------------------------------------- store cache
     #: per-symbol source files whose stats fingerprint the merged tables

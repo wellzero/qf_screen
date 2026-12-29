@@ -12,6 +12,9 @@ import os
 import subprocess
 import sys
 
+import time
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -576,3 +579,158 @@ def test_importing_the_cli_loads_no_heavy_sibling():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          check=True).stdout.splitlines()[-1]
     assert out == "[]"
+
+
+# ---------------------------------------------------------------------------
+# warm_store_cache: the cohort-loop shared merged-store preflight
+# ---------------------------------------------------------------------------
+def test_warm_store_cache_rebuilds_then_hits_and_survives_corruption(store_dir):
+    from qf_screen import __version__
+    from qf_screen.cache_ops import warm_store_cache
+
+    # first warm on a virgin cache: merges from source, publishes, and
+    # the verification reader must hit what the build wrote
+    r1 = warm_store_cache(store_dir, "2026-01-05", "2026-06-30",
+                          warmup_days=90)
+    assert r1["outcome"] == "rebuilt"
+    assert r1["sessions"] > 0 and r1["symbols"] > 0
+    assert r1["first_load_s"] >= r1["verify_load_s"] or r1["first_load_s"] > 0
+
+    # second warm on the unchanged census: a fresh hit
+    r2 = warm_store_cache(store_dir, "2026-01-05", "2026-06-30",
+                          warmup_days=90)
+    assert r2["outcome"] == "fresh_hit"
+    assert r2["fingerprint"] == r1["fingerprint"]
+
+    # a corrupt meta.json is a MISS, never a success-shaped fallback:
+    # the next warm rebuilds instead of trusting torn state
+    cache_root = Path(r2["cache_dir"])
+    meta = cache_root / f"store_{r2['window_key']}_v{__version__.replace('.', '')}" \
+        / "meta.json"
+    assert meta.is_file()
+    meta.write_text("{ not json", encoding="utf-8")
+    r3 = warm_store_cache(store_dir, "2026-01-05", "2026-06-30",
+                          warmup_days=90)
+    assert r3["outcome"] == "rebuilt"
+
+
+def test_cn_data_store_exposes_cache_hit(store_dir):
+    from qf_screen.data import CNDataStore
+
+    first = CNDataStore(store_dir, start="2025-10-01", end="2026-06-30")
+    assert first.cache_hit is False          # merged from source
+    again = CNDataStore(store_dir, start="2025-10-01", end="2026-06-30")
+    assert again.cache_hit is True           # hydrated from the cache
+
+
+def test_warm_store_cache_takes_the_census_under_the_lock(store_dir, tmp_path):
+    """A universe that changes while a warmer WAITS on the lock: the
+    census must be taken AFTER the wait (inside the critical section),
+    so the receipt — and the cache it verified — describe the world as
+    it is when the build finally runs, not a stale pre-wait snapshot.
+    The waiter is a REAL warm-store subprocess: concurrent warmers are
+    separate processes, and that is the path being serialized.
+
+    The mutation (a sixth listed symbol) lands on a PRIVATE COPY of the
+    store: the shared session-scoped fixture must stay pristine — an
+    earlier version of this test leaked SH600099 into it and downstream
+    engine tests saw a second statement-less name."""
+    import fcntl
+    import shutil
+    import subprocess
+    import sys
+
+    import pandas as pd
+
+    from qf_screen.cache_ops import warm_store_cache
+    from qf_screen.data.table_cache import cache_dir_for
+
+    own = tmp_path / "store"
+    shutil.copytree(store_dir, own)
+
+    # baseline: warm once so the cache exists for the 5-symbol world
+    base = warm_store_cache(own, "2026-01-05", "2026-06-30",
+                            warmup_days=90)
+    assert base["symbols"] == 5
+
+    pin = Path(cache_dir_for(own, "cn")) / ".warm-pin.lock"
+    pin.parent.mkdir(parents=True, exist_ok=True)
+    holder = open(pin, "a+b")
+    fcntl.flock(holder.fileno(), fcntl.LOCK_EX)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "qf_screen.cache_ops", "warm-store",
+         "--data-dir", str(own), "--start", "2026-01-05",
+         "--end", "2026-06-30", "--warmup-days", "90"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(3.0)                    # the warmer is now blocked on the pin
+
+    # mutate the universe while it waits: a sixth listed symbol appears
+    sym_dir = own / "cn/equity/SH600099/lxg"
+    sym_dir.mkdir(parents=True, exist_ok=True)
+    dates = pd.bdate_range(end="2026-06-30", periods=320).strftime("%Y-%m-%d")
+    pd.DataFrame({"date": dates, "close_raw": 10.0, "open": 10.0,
+                  "high": 10.1, "low": 9.9, "close": 10.0, "volume": 1e5,
+                  "amount": 1e8, "turnoverrate": 5.0}
+                 ).to_csv(sym_dir / "daily.csv", index=False)
+    pd.DataFrame({"date": dates, "pe_ttm": 12.0, "pb": 2.0, "ps_ttm": 1.0,
+                  "pcf_ttm": 8.0, "mc": 1e9}
+                 ).to_csv(sym_dir / "valuation.csv", index=False)
+    cl = own / "cn/lxg/company_list.csv"
+    frame = pd.read_csv(cl)
+    frame = pd.concat([frame, pd.DataFrame([{
+        "name": "公司600099", "market": "a", "exchange": "sh",
+        "areaCode": "cn", "stockCode": 600099, "fsTableType": "non_financial",
+        "listingStatus": "normally_listed",
+        "ipoDate": "2010-01-01T00:00:00+08:00",
+        "marginTradingAndSecuritiesLendingFlag": True,
+        "mutualMarketFlag": False, "mutualMarkets": ""}])],
+        ignore_index=True)
+    frame.to_csv(cl, index=False)
+
+    fcntl.flock(holder.fileno(), fcntl.LOCK_UN)
+    holder.close()
+    out, err = proc.communicate(timeout=300)
+    assert proc.returncode in (0, 4), err[-400:]
+    receipt = json.loads(out.strip().splitlines()[-1])
+    # the census ran INSIDE the lock: the receipt sees the NEW universe
+    assert receipt["symbols"] == 6
+    assert receipt["outcome"] in ("fresh_hit", "rebuilt")
+
+
+def test_warm_store_cache_pins_one_universe_into_both_readers(store_dir):
+    """Both CNDataStore constructions inside the warm receive the SAME
+    locked universe object: symbol/alias metadata that changes on disk
+    between the two reads cannot re-key or re-scope either reader."""
+    from unittest import mock
+
+    from qf_screen import data as qsd
+    from qf_screen.cache_ops import warm_store_cache
+
+    # baseline cache so the warm under test can hit it
+    warm_store_cache(store_dir, "2026-01-05", "2026-06-30", warmup_days=90)
+
+    seen = []
+    real_store = qsd.CNDataStore
+
+    def spying_store(*a, **kw):
+        # mutate the on-disk company metadata between the two reads: a
+        # reader that re-resolved the universe would see a different one
+        if seen:
+            cl = store_dir / "cn/lxg/company_list.csv"
+            frame = pd.read_csv(cl)
+            frame.loc[frame.index[-1], "name"] = "renamed-under-warm"
+            frame.to_csv(cl, index=False)
+        seen.append(kw.get("universe"))
+        return real_store(*a, **kw)
+
+    spying_store.symbols_key = real_store.symbols_key
+
+    with mock.patch.object(qsd, "CNDataStore", spying_store):
+        receipt = warm_store_cache(store_dir, "2026-01-05", "2026-06-30",
+                                   warmup_days=90)
+    assert len(seen) == 2
+    assert seen[0] is not None and seen[0] is seen[1]   # ONE pinned object
+    # the receipt describes exactly the PINNED census (session-scoped
+    # store_dir: earlier tests may have added symbols)
+    assert receipt["symbols"] == len(seen[0].symbols)
+    assert receipt["outcome"] in ("fresh_hit", "rebuilt")

@@ -197,6 +197,38 @@ def test_persist_screen_run_preserves_symbols_and_provenance(engine, spec, tmp_p
         assert all(len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") for s in seed["symbol"])
 
 
+def test_persist_screen_run_zero_member_schedule_persists_cleanly(engine, tmp_path):
+    """A preset whose filters pass NOTHING (e.g. a board the store does
+    not price — the bj_emerging_leaders situation) must persist a
+    header-only universe and an all-empty calendar, not crash on
+    .dt.strftime over an object-dtype empty frame (regression:
+    AttributeError 'Can only use .dt accessor with datetimelike values')."""
+    from qf_screen.screen_run import persist_screen_run
+
+    yaml_path = tmp_path / "impossible.yaml"
+    yaml_path.write_text(
+        "name: impossible_screen\n"
+        "description: passes nothing on any store\n"
+        "universe:\n"
+        "  boards: [all]\n"
+        "filters:\n"
+        "  - {name: impossible, expr: \"pe_ttm < 0\"}\n",
+        encoding="utf-8")
+    out = tmp_path / "empty_run"
+    res = persist_screen_run(
+        str(yaml_path), out, start="2026-03-01", end="2026-06-30",
+        freq="M", store=engine.store)
+    universe = pd.read_csv(out / "universe.csv", dtype=str)
+    assert list(universe.columns) == ["date", "symbol"] and universe.empty
+    cal = pd.read_csv(out / "calendar.csv", dtype=str)
+    assert len(cal) >= 1 and set(cal["is_empty"]) == {"True"}
+    seed = pd.read_csv(out / "seed.csv", dtype=str)
+    assert list(seed.columns) == ["date", "symbol"]
+    wide = pd.read_csv(out / "universe_wide.csv", index_col=0)
+    assert len(wide) == len(cal) and not wide.to_numpy().any()
+    assert res["manifest"]["preset_record"]["spec_name"] == "impossible_screen"
+
+
 def test_persist_screen_run_st_policy_and_artifact_hashes(engine, tmp_path):
     """strict_causal clones the preset (exclude_st off, band detector on) and
     every exported artifact carries a SHA-256 for fail-closed loading; the
