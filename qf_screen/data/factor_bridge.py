@@ -113,7 +113,8 @@ def _load_pool_long(path: Path, column: str,
     pool build below feeds them through the identical assembly)."""
     df = pd.read_csv(path, usecols=["symbol", "date", column])
     df = df[df["symbol"].isin(set(symbols))]
-    df["date"] = pd.to_datetime(df["date"])
+    df["date"] = pd.to_datetime(
+        df["date"], errors="coerce", format="mixed").dt.normalize()
     df = df.dropna(subset=["date"]).drop_duplicates(
         ["symbol", "date"], keep="last")
     out: List[Tuple[str, Optional[pd.Series]]] = []

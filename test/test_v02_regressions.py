@@ -314,6 +314,29 @@ def test_factor_bridge_pool_source(tmp_path, monkeypatch):
         == pytest.approx(0.11)
 
 
+def test_factor_bridge_pool_source_normalizes_mixed_dates(tmp_path):
+    from qf_screen.data.factor_bridge import _load_pool_long
+
+    path = tmp_path / "Mixed.csv"
+    pd.DataFrame({
+        "symbol": ["SH600001"] * 3,
+        "date": [
+            "2025-01-02",
+            "2025-01-03 08:40:35",
+            "2025-01-03 16:20:10",
+        ],
+        "roe": [0.1, 0.2, 0.3],
+    }).to_csv(path, index=False)
+
+    out = dict(_load_pool_long(path, "roe", {"SH600001"}))["SH600001"]
+
+    assert out.index.tolist() == [
+        pd.Timestamp("2025-01-02"),
+        pd.Timestamp("2025-01-03"),
+    ]
+    assert out.iloc[-1] == 0.3
+
+
 def test_factor_bridge_dynamic_feature_and_dsl(tmp_path):
     store = CNDataStore(_factor_tree(tmp_path), warmup_rows=cf.SESSIONS,
                         use_cache=False)
